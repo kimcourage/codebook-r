@@ -16,15 +16,26 @@ compact_text <- function(x) {
 
 classify_header <- function(x) {
   x <- tolower(gsub("[[:space:]_.()/-]", "", trimws(x), perl = TRUE))
-  if (grepl("^(\ubcc0\uc218\uba85|\ubcc0\uc218\ucf54\ub4dc|\ubcc0\uc218id|variable|varname|\ubcc0\uc218\ubc88\ud638|\ubb38\ud56d\ucf54\ub4dc|\uc9c8\ubb38\ucf54\ub4dc)$", x)) return("variable")
+  if (grepl("^(항목명|\ubcc0\uc218\uba85|\ubcc0\uc218\ucf54\ub4dc|\ubcc0\uc218id|variable|varname|\ubcc0\uc218\ubc88\ud638|\ubb38\ud56d\ucf54\ub4dc|\uc9c8\ubb38\ucf54\ub4dc)$", x)) return("variable")
   if (grepl("^(\ubcc0\uc218\uc124\uba85|\ubcc0\uc218\ub77c\ubca8|\ubcc0\uc218\ub808\uc774\ube14|\ubb38\ud56d\uba85|\ubb38\ud56d\ub0b4\uc6a9|\uc9c8\ubb38\ub0b4\uc6a9|\uc9c8\ubb38|\uc124\ubb38\ubb38\ud56d|variablelabel|question|description|questiondescription|label)$", x)) return("label")
-  if (grepl("^(\uac12|\ucf54\ub4dc\uac12|\uc751\ub2f5\ucf54\ub4dc|\uc751\ub2f5\uac12|\uac12\ucf54\ub4dc|value|valuecode|code)$", x)) return("value_code")
-  if (grepl("^(\uac12\uc124\uba85|\uac12\ub77c\ubca8|\uac12\ub808\uc774\ube14|\uc751\ub2f5\ub0b4\uc6a9|\uc751\ub2f5\ubc94\uc8fc|\uc751\ub2f5\ub77c\ubca8|\ubcf4\uae30|\ubc94\uc8fc\uba85|\ubc94\uc8fc\uc124\uba85|valuelabel|codelabel|category)$", x)) return("value_label")
-  if (grepl("^(\ube44\uace0|\uc8fc\uc11d|\ucc38\uace0|note|notes|\uacb0\uce21\ucc98\ub9ac|\uacb0\uce21\ucf54\ub4dc)$", x)) return("note")
+  if (grepl("^(코드|\uac12|\ucf54\ub4dc\uac12|\uc751\ub2f5\ucf54\ub4dc|\uc751\ub2f5\uac12|\uac12\ucf54\ub4dc|value|valuecode|code)$", x)) return("value_code")
+  if (grepl("^(변수값설명|코드의미및단위|\uac12\uc124\uba85|\uac12\ub77c\ubca8|\uac12\ub808\uc774\ube14|\uc751\ub2f5\ub0b4\uc6a9|\uc751\ub2f5\ubc94\uc8fc|\uc751\ub2f5\ub77c\ubca8|\ubcf4\uae30|\ubc94\uc8fc\uba85|\ubc94\uc8fc\uc124\uba85|valuelabel|codelabel|category)$", x)) return("value_label")
+  if (grepl("^(특이사항|\ube44\uace0|\uc8fc\uc11d|\ucc38\uace0|note|notes|\uacb0\uce21\ucc98\ub9ac|\uacb0\uce21\ucf54\ub4dc)$", x)) return("note")
   if (grepl("^(\ucd5c\uc18c|\ucd5c\uc18c\uac12|\ud558\ud55c|minimum|min|lower)$", x)) return("minimum")
   if (grepl("^(\ucd5c\ub300|\ucd5c\ub300\uac12|\uc0c1\ud55c|maximum|max|upper)$", x)) return("maximum")
   if (grepl("^(\uce21\uc815\uc218\uc900|\uce21\uc815\ucc99\ub3c4|\uc790\ub8cc\ud615|\ubcc0\uc218\uc720\ud615|\ubcc0\uc218\ud0c0\uc785|measurement|measurementlevel|measure|levelofmeasurement|type|variabletype)$", x)) return("measurement")
+  if (x %in% c("항목번호", "연번")) return("item_position")
+  if (x == "타입") return("storage_type")
+  if (x == "단위") return("unit")
   ""
+}
+
+tabular_headers <- function(row) {
+  headers <- vapply(row, classify_header, character(1), USE.NAMES = FALSE)
+  # In this published layout the second column is called "주석", but lists item names.
+  census_layout <- all(c("연번", "주석", "코드", "코드의미 및 단위", "타입") %in% row)
+  if (census_layout && !"variable" %in% headers) headers[row == "주석"] <- "variable"
+  headers
 }
 
 parse_tabular_codebook <- function(table, source_file, sheet = "", max_rows = 5000L) {
@@ -44,10 +55,21 @@ parse_tabular_codebook <- function(table, source_file, sheet = "", max_rows = 50
   source_lines <- data.frame(source_file = source_file, source_loc = if (nzchar(sheet)) sprintf("%s!row %d", sheet, seq_along(lines)) else sprintf("row %d", seq_along(lines)), text = lines, stringsAsFactors = FALSE)
   excerpt <- paste(head(paste0("[", source_lines$source_loc[nzchar(lines)], "] ", lines[nzchar(lines)]), 100), collapse = "\n")
 
+  # District codes repeat between provinces; retain both parts of each published key.
+  if (identical(unname(unlist(raw[1L, ], use.names = FALSE)), c("시도코드", "시도명", "시군구코드", "시군구명")) &&
+      nrow(raw) > 1L && any(nzchar(raw[[1]][-1L]) & nzchar(raw[[3]][-1L]))) {
+    ids <- which(seq_len(nrow(raw)) > 1L & nzchar(raw[[1]]) & nzchar(raw[[3]]))
+    reference <- data.frame(variable = rep("행정구역시군구코드", length(ids)), label = "", value_code = "",
+      value_label = "", note = paste(raw[[2]][ids], raw[[4]][ids]), source_file = source_file,
+      source_loc = source_lines$source_loc[ids], quote = source_lines$text[ids],
+      context_variable = "행정구역시도코드", context_value = raw[[1]][ids], context_code = raw[[3]][ids])
+    return(list(records = reference, excerpt = excerpt, source_lines = source_lines, detected = TRUE,
+      note = "시도와 시군구를 함께 사용하는 행정구역 코드표"))
+  }
+
   # Locate header row by semantic coverage, not assumed first row.
   candidates <- seq_len(min(nrow(raw), 25L))
-  headers <- lapply(candidates, function(i) vapply(unlist(raw[i, , drop = TRUE], use.names = FALSE),
-                                                    classify_header, character(1)))
+  headers <- lapply(candidates, function(i) tabular_headers(unlist(raw[i, , drop = TRUE], use.names = FALSE)))
   scores <- vapply(headers, function(h) {
     2L * as.integer("variable" %in% h) + length(unique(h[nzchar(h)]))
   }, integer(1))
@@ -58,52 +80,38 @@ parse_tabular_codebook <- function(table, source_file, sheet = "", max_rows = 50
   }
   header_row <- candidates[which.max(scores)]
   h <- headers[[which.max(scores)]]
-  positions <- setNames(rep(NA_integer_, 8L),
-                        c("variable", "label", "value_code", "value_label", "note", "minimum", "maximum", "measurement"))
+  positions <- setNames(rep(NA_integer_, 11L),
+                        c("variable", "label", "value_code", "value_label", "note", "minimum", "maximum", "measurement",
+                          "item_position", "storage_type", "unit"))
   for (nm in names(positions)) {
     matches <- which(h == nm)
     if (length(matches)) positions[[nm]] <- matches[[1]]
   }
-  val <- function(i, name) {
-    col <- positions[[name]]
-    if (is.na(col)) "" else raw[[col]][i]
-  }
-  previous_var <- ""
-  previous_label <- ""
-  previous_measurement <- ""
   if (header_row >= nrow(raw)) {
-    return(list(records = out, excerpt = excerpt, source_lines = source_lines, detected = TRUE, note = paste("\ud5e4\ub354 \ub4a4\uc5d0 \ubcc0\uc218 \uae30\ub85d\uc774 \uc5c6\uc2b5\ub2c8\ub2e4.", note)))
+    return(list(records = out, excerpt = excerpt, source_lines = source_lines, detected = TRUE,
+      note = paste("헤더 뒤에 변수 기록이 없습니다.", note)))
   }
-  rows <- lapply(seq.int(header_row + 1L, nrow(raw)), function(i) {
-    v <- val(i, "variable")
-    lab <- val(i, "label")
-    code <- val(i, "value_code")
-    code_lab <- val(i, "value_label")
-    note <- val(i, "note")
-    measurement <- val(i, "measurement")
-    # Some worksheets use merged cells: carry the previous variable only
-    # when this row explicitly contains a response code.
-    if (!nzchar(v) && nzchar(code)) {
-      v <- previous_var
-      if (!nzchar(lab)) lab <- previous_label
-      if (!nzchar(measurement)) measurement <- previous_measurement
-    }
-    if (nzchar(val(i, "variable"))) {
-      previous_var <<- v
-      previous_label <<- lab
-      previous_measurement <<- measurement
-    }
-    if (!nzchar(v)) return(NULL)
-    data.frame(
-      variable = v, label = lab, value_code = code,
-      value_label = code_lab, note = paste(c(measurement, note)[nzchar(c(measurement, note))], collapse = "; "), source_file = source_file,
-      minimum = val(i, "minimum"), maximum = val(i, "maximum"), quote = source_lines$text[[i]], origin = "codebook",
-      source_loc = if (nzchar(sheet)) sprintf("%s!row %d", sheet, i) else sprintf("row %d", i),
-      stringsAsFactors = FALSE
-    )
-  })
-  rows <- Filter(Negate(is.null), rows)
-  if (length(rows)) out <- do.call(rbind, rows)
+  ids <- seq.int(header_row + 1L, nrow(raw))
+  column <- function(name) {
+    col <- positions[[name]]
+    if (is.na(col)) rep("", length(ids)) else raw[[col]][ids]
+  }
+  variable <- column("variable"); label <- column("label"); measurement <- column("measurement")
+  codes <- column("value_code"); notes <- column("note")
+  last_variable <- cummax(ifelse(nzchar(variable), seq_along(variable), 0L))
+  continuation <- !nzchar(variable) & nzchar(codes) & last_variable > 0L
+  variable[continuation] <- variable[last_variable[continuation]]
+  missing_label <- continuation & !nzchar(label)
+  label[missing_label] <- label[last_variable[missing_label]]
+  missing_level <- continuation & !nzchar(measurement)
+  measurement[missing_level] <- measurement[last_variable[missing_level]]
+  notes <- ifelse(nzchar(measurement) & nzchar(notes), paste(measurement, notes, sep = "; "), paste0(measurement, notes))
+  out <- data.frame(variable = variable, label = label, value_code = codes,
+    value_label = column("value_label"), note = notes, source_file = source_file,
+    minimum = column("minimum"), maximum = column("maximum"), quote = source_lines$text[ids],
+    origin = "codebook", item_position = column("item_position"), storage_type = column("storage_type"),
+    unit = column("unit"), source_loc = source_lines$source_loc[ids], stringsAsFactors = FALSE)
+  out <- out[nzchar(out$variable), , drop = FALSE]
   list(records = out, excerpt = excerpt, source_lines = source_lines, detected = TRUE, note = note)
 }
 
@@ -187,6 +195,7 @@ read_codebooks <- function(file_info) {
     } else if (ext == "csv") {
       table <- readr::read_csv(path, col_names = FALSE, show_col_types = FALSE,
                                name_repair = "unique", progress = FALSE,
+                               locale = readr::locale(encoding = csv_file_encoding(path, "UTF-8")),
                                col_types = readr::cols(.default = readr::col_character()),
                                n_max = 5001L)
       parsed <- parse_tabular_codebook(table, file_name)

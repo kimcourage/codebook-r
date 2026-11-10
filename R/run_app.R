@@ -1,8 +1,10 @@
+upload_limit_mib <- 150L
+
 # Construct without starting an HTTP server (also used by installation tests).
 create_app <- function() {
   shiny::shinyApp(ui = codebookr_ui(), server = codebookr_server,
                  onStart = function() {
-                   old <- options(shiny.maxRequestSize = 100 * 1024^2)
+                   old <- options(shiny.maxRequestSize = upload_limit_mib * 1024^2)
                    shiny::onStop(function() options(old))
                  })
 }

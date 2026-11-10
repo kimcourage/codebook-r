@@ -55,22 +55,34 @@ codebookr_server <- function(input, output, session) {
       selected = character())
   }
 
+  new_approval_key <- function() {
+    next_rule_key <<- next_rule_key + 1L
+    paste0("rule_", next_rule_key)
+  }
+
   set_rules <- function(proposed, reset_approval = FALSE) {
     proposed <- normalize_rules(proposed)
     # Core work precedes research additions in the executable plan.
     proposed <- proposed[order(proposed$id %in% additional_ids()), , drop = FALSE]
     previous <- normalize_rules(rules())
-    old_contexts <- rule_contexts(previous); new_contexts <- rule_contexts(proposed)
     previous_keys <- rule_keys()
-    keys <- vapply(seq_len(nrow(proposed)), function(i) {
-      old <- match(proposed$id[[i]], previous$id)
-      if (!reset_approval && !is.na(old) &&
-          identical(new_contexts[[i]], old_contexts[[old]])) {
-        return(previous_keys[[old]])
-      }
-      next_rule_key <<- next_rule_key + 1L
-      paste0("rule_", next_rule_key)
-    }, character(1))
+    # A new last rule cannot change the inputs of any earlier rule.
+    appended <- !reset_approval && nrow(proposed) == nrow(previous) + 1L &&
+      !proposed$id[[nrow(proposed)]] %in% previous$id &&
+      identical(proposed[seq_len(nrow(previous)), , drop = FALSE], previous)
+    if (appended) {
+      keys <- c(previous_keys, new_approval_key())
+    } else {
+      old_contexts <- rule_contexts(previous); new_contexts <- rule_contexts(proposed)
+      keys <- vapply(seq_len(nrow(proposed)), function(i) {
+        old <- match(proposed$id[[i]], previous$id)
+        if (!reset_approval && !is.na(old) &&
+            identical(new_contexts[[i]], old_contexts[[old]])) {
+          return(previous_keys[[old]])
+        }
+        new_approval_key()
+      }, character(1))
+    }
     selected <- intersect(shiny::isolate(input$approved_rules), keys)
     choices <- stats::setNames(keys, vapply(seq_len(nrow(proposed)), function(i) {
       sprintf("%d. %s: %s", proposed$id[[i]], proposed$variable[[i]],
@@ -159,10 +171,12 @@ codebookr_server <- function(input, output, session) {
     }
   }, priority = 65)
   shiny::observe({
+    # An uploaded ID column may have a different value for every row.
+    if (!identical(input$scale_reference, "subset")) return()
     d <- editor_context()$data; col <- input$reference_column
     choices <- if (is.null(d) || length(col) != 1L || !col %in% names(d)) character() else
       unique(as.character(d[[col]][!is.na(d[[col]])]))
-    shiny::updateSelectInput(session, "reference_values", choices = choices,
+    shiny::updateSelectizeInput(session, "reference_values", choices = choices, server = TRUE,
       selected = intersect(shiny::isolate(input$reference_values), choices))
   }, priority = 65)
 
@@ -281,7 +295,7 @@ codebookr_server <- function(input, output, session) {
           if (!is.null(p$scale)) shiny::updateNumericInput(session, "fixed_scale", value = p$scale)
           d <- editor_context()$data
           choices <- if (length(p$reference_column) == 1L && p$reference_column %in% names(d)) unique(as.character(d[[p$reference_column]][!is.na(d[[p$reference_column]])])) else character()
-          shiny::updateSelectInput(session, "reference_values", choices = choices, selected = p$reference_values)
+          shiny::updateSelectizeInput(session, "reference_values", choices = choices, server = TRUE, selected = p$reference_values)
         }
         if (row$operation == "long") {
           for (nm in c("time", "value", "prefix", "separator")) shiny::updateTextInput(session, paste0("long_", nm), value = p[[nm]])

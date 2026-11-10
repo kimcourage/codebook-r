@@ -137,7 +137,10 @@ heuristic_missing_rules <- function(records, data) {
   negation <- grepl("\uacb0\uce21.?\uc544\ub2d8|\uacb0\uce21.?\uac12.?\uc544\ub2d8|not missing|valid code|missing.?\uc544\ub2d8",
                     paste(records$value_label, records$note),
                     ignore.case = TRUE, perl = TRUE)
-  hit <- hit & !negation
+  # A substantive yes/no response can include a parenthetical applicability note.
+  response_names <- sub("[[:space:]]*[(（].*$", "", trimws(records$value_label))
+  substantive <- response_names %in% c("예", "아니오", "아니요", "yes", "no")
+  hit <- hit & !negation & !substantive
   eligible <- records[hit & nzchar(records$value_code), , drop = FALSE]
   if (!nrow(eligible)) return(out)
   eligible <- eligible[grepl("^[[:alnum:]_.-]{1,40}$", eligible$value_code), , drop = FALSE]
@@ -178,7 +181,16 @@ append_rule_candidates <- function(existing, candidates, data) {
     row$id <- if (nrow(existing)) max(existing$id) + 1L else 1L
     fields <- c("variable", "operation", "values", "minimum", "maximum", "schema_version", "parameters")
     signature <- function(x) encode_parameters(as.list(x[1, fields, drop = FALSE]))
-    if (nrow(existing) && any(vapply(seq_len(nrow(existing)), function(j) identical(signature(existing[j, , drop = FALSE]), signature(row)), logical(1)))) next
+    # Rules with a different target or operation cannot have the same signature.
+    possible_matches <- which(existing$variable %in% row$variable &
+                              existing$operation %in% row$operation)
+    if (length(possible_matches)) {
+      candidate_signature <- signature(row)
+      duplicate <- vapply(possible_matches, function(j) {
+        identical(signature(existing[j, , drop = FALSE]), candidate_signature)
+      }, logical(1))
+      if (any(duplicate)) next
+    }
     valid <- tryCatch({check_rule(row, data); TRUE}, error = function(e) FALSE)
     if (valid) existing <- rbind(existing, row)
   }

@@ -34,7 +34,7 @@ codebookr_ui <- function() {
             column(6, div(class = "upload-card",
               fileInput("data_file", "\uc6d0\uc790\ub8cc", accept = c(".csv", ".sav", ".dta", ".rds"),
                 buttonLabel = "\ud30c\uc77c \uc120\ud0dd", placeholder = "\uc6d0\uc790\ub8cc \ud30c\uc77c", width = "100%"),
-              p(class = "hint", "CSV, SPSS, Stata, RDS (\ucd5c\ub300 100MB)"),
+              p(class = "hint", sprintf("CSV, SPSS, Stata, RDS (\ucd5c\ub300 %dMB)", upload_limit_mib)),
               tags$details(class = "compact-details", tags$summary("CSV \uc77d\uae30 \uc635\uc158"),
                 selectInput("csv_encoding", "\ubb38\uc790 \uc778\ucf54\ub529", c("UTF-8" = "UTF-8", "\ud55c\uad6d\uc5b4 Windows (CP949)" = "CP949", "EUC-KR" = "EUC-KR")),
                 textInput("csv_character_columns", "\ubb38\uc790\ub85c \uc77d\uc744 \ubcc0\uc218\uba85", "", placeholder = "\uc608: respondent_id, region_code"),

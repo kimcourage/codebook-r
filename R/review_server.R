@@ -38,7 +38,7 @@ codebookr_review_bindings <- quote({
     i <- match(input$mapping_variable, mapping()$codebook_variable)
     if (length(i) != 1L || is.na(i)) return("")
     s <- mapping()$suggestion[[i]]
-    if (nzchar(s)) paste0("\uc774\ub984\uc774 \ube44\uc2b7\ud55c \ubcc0\uc218: ", s, ". \ub73b\uc774 \uac19\uc740\uc9c0 \ud655\uc778\ud55c \ub4a4 \uc9c1\uc811 \uc5f0\uacb0\ud558\uc138\uc694.") else "\uc774\ub984\uc774 \uc815\ud655\ud788 \uac19\uc740 \ubcc0\uc218\ub9cc \ucc98\uc74c\uc5d0 \uc5f0\uacb0\ud569\ub2c8\ub2e4. \uc5ec\ub7ec \uc815\uc758\ub97c \ud55c \ubcc0\uc218\uc5d0 \uc5f0\uacb0\ud558\uba74 \ucda9\ub3cc \uc5ec\ubd80\ub3c4 \uc810\uac80\ud569\ub2c8\ub2e4."
+    if (nzchar(s)) paste0("\uc774\ub984\uc774 \ube44\uc2b7\ud55c \ubcc0\uc218: ", s, ". \ub73b\uc774 \uac19\uc740\uc9c0 \ud655\uc778\ud55c \ub4a4 \uc9c1\uc811 \uc5f0\uacb0\ud558\uc138\uc694.") else "이름이 다를 때는 변수 설명 또는 항목 순서·응답 코드까지 확인해 연결합니다. \uc5ec\ub7ec \uc815\uc758\ub97c \ud55c \ubcc0\uc218\uc5d0 \uc5f0\uacb0\ud558\uba74 \ucda9\ub3cc \uc5ec\ubd80\ub3c4 \uc810\uac80\ud569\ub2c8\ub2e4."
   })
   shiny::observeEvent(input$save_mapping, {
     tryCatch({

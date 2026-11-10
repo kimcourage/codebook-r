@@ -8,6 +8,23 @@ normalize_import_options <- function(csv_encoding = "UTF-8", character_columns =
   list(csv_encoding = csv_encoding, character_columns = character_columns[nzchar(character_columns)])
 }
 
+csv_file_encoding <- function(path, requested) {
+  if (!file.exists(path)) stop("파일을 찾을 수 없습니다.", call. = FALSE)
+  if (requested != "UTF-8") return(requested)
+  stream <- file(path, open = "rb")
+  on.exit(close(stream))
+  repeat {
+    lines <- readLines(stream, n = 2048L, warn = FALSE, encoding = "bytes")
+    if (!length(lines)) return("UTF-8")
+    if (!all(validUTF8(lines))) {
+      if (anyNA(iconv(lines, from = "CP949", to = "UTF-8", sub = NA))) {
+        stop("CSV 문자 인코딩을 확인해 주세요.", call. = FALSE)
+      }
+      return("CP949")
+    }
+  }
+}
+
 read_dataset <- function(path, original_name = basename(path), csv_encoding = "UTF-8",
                          character_columns = character()) {
   if (!file.exists(path)) stop("\ub370\uc774\ud130 \ud30c\uc77c\uc744 \ucc3e\uc744 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.", call. = FALSE)
@@ -17,7 +34,7 @@ read_dataset <- function(path, original_name = basename(path), csv_encoding = "U
     # Read strings first: guessing a sample can turn late mixed values into NA,
     # and numeric conversion can irreversibly round long identifiers.
     raw <- readr::read_csv(path, col_types = readr::cols(.default = readr::col_character()),
-      locale = readr::locale(encoding = options$csv_encoding), name_repair = "minimal",
+      locale = readr::locale(encoding = csv_file_encoding(path, options$csv_encoding)), name_repair = "minimal",
       show_col_types = FALSE, progress = FALSE)
     problems <- readr::problems(raw)
     if (nrow(problems)) stop(sprintf(
@@ -26,15 +43,15 @@ read_dataset <- function(path, original_name = basename(path), csv_encoding = "U
     if (anyNA(names(raw)) || any(!nzchar(names(raw))) || anyDuplicated(names(raw))) {
       stop("\ubcc0\uc218\uba85\uc774 \ube44\uc5b4 \uc788\uac70\ub098 \uc911\ubcf5\ub418\uc5b4 \uc788\uc2b5\ub2c8\ub2e4. \uc6d0\uc790\ub8cc\uc5d0\uc11c \uc218\uc815\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
     }
-    strings <- c(names(raw), unlist(raw, use.names = FALSE))
-    if (any(!is.na(strings) & is.na(iconv(strings, from = "UTF-8", to = "UTF-8", sub = NA)))) {
+    valid_column <- function(x) all(validUTF8(unique(x[!is.na(x)])))
+    if (!valid_column(names(raw)) || !all(vapply(raw, valid_column, logical(1)))) {
       stop("CSV \ud55c\uae00 \uc778\ucf54\ub529\uc744 \uc77d\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4. \uc77d\uae30 \uc635\uc158\uc5d0\uc11c CP949 \ub610\ub294 EUC-KR\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
     }
     absent <- setdiff(options$character_columns, names(raw))
     if (length(absent)) stop(paste("\ubb38\uc790\ub85c \uc77d\uc744 \ubcc0\uc218\uba85\uc774 \uc5c6\uc2b5\ub2c8\ub2e4:", paste(absent, collapse = ", ")),
                             call. = FALSE)
     protected <- names(raw)[vapply(raw, function(x) any(
-      grepl("^[+-]?0[0-9]+$|^[+-]?[0-9]{16,}$", x), na.rm = TRUE), logical(1))]
+      grepl("^[+-]?0[0-9]+$|^[+-]?[0-9]{16,}$", unique(x)), na.rm = TRUE), logical(1))]
     spec <- readr::cols(.default = readr::col_guess())
     for (nm in union(protected, options$character_columns)) spec$cols[[nm]] <- readr::col_character()
     as.data.frame(readr::type_convert(raw, col_types = spec,

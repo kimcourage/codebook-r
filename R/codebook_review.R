@@ -1,6 +1,6 @@
 # Codebook definitions, explicit variable mapping, local comparison and review context.
 normalize_codebook_records <- function(records) {
-  defaults <- c(minimum = "", maximum = "", quote = "", origin = "codebook")
+  defaults <- c(minimum = "", maximum = "", quote = "", origin = "codebook", item_position = "", storage_type = "", unit = "", context_variable = "", context_value = "", context_code = "")
   for (nm in names(defaults)) if (!nm %in% names(records)) records[[nm]] <- rep(defaults[[nm]], nrow(records))
   records[] <- lapply(records, compact_text)
   records
@@ -9,21 +9,56 @@ normalize_codebook_records <- function(records) {
 initial_mapping <- function(data, records, previous = NULL) {
   vars <- unique(records$variable)
   out <- data.frame(codebook_variable = vars, data_variable = rep("", length(vars)), suggestion = rep("", length(vars)), stringsAsFactors = FALSE)
-  for (i in seq_along(vars)) {
-    v <- vars[[i]]; old <- if (!is.null(previous)) match(v, previous$codebook_variable) else NA_integer_
-    if (!is.na(old)) {
-      saved <- previous$data_variable[[old]]
-      if (!nzchar(saved) || saved %in% names(data)) { out$data_variable[[i]] <- saved; next }
+  data_names <- names(data)
+  if (!length(vars)) return(out)
+  out$data_variable <- ifelse(vars %in% data_names, vars, "")
+  key <- function(x) tolower(gsub("[^[:alnum:]]", "", x))
+  name_keys <- key(data_names)
+  # Only use item positions when the complete layout and its exact-name anchors agree.
+  records <- normalize_codebook_records(records)
+  ordered <- unique(records[nzchar(records$item_position), c("variable", "item_position"), drop = FALSE])
+  positions <- suppressWarnings(as.integer(ordered$item_position))
+  layout <- length(positions) == length(data_names) && !anyNA(positions) &&
+    !anyDuplicated(ordered$variable) && setequal(positions, seq_along(data_names))
+  if (layout) {
+    positioned <- data_names[positions]
+    anchors <- ordered$variable %in% data_names
+    layout <- sum(anchors) >= max(3L, 0.8 * length(positions)) &&
+      all(ordered$variable[anchors] == positioned[anchors])
+  }
+  wording <- function(x) {
+    x <- gsub("보유유무|보유여부|여부", "유무", key(x))
+    x <- gsub("시도행정구역", "행정구역시도", x, fixed = TRUE)
+    sub("^자동차주차장소", "주차장소", x)
+  }
+  for (i in which(!nzchar(out$data_variable))) {
+    v <- vars[[i]]
+    same <- data_names[name_keys == key(v)]
+    if (length(same) == 1L) {
+      out$suggestion[i] <- same
+      descriptions <- unique(records$label[records$variable == v & nzchar(records$label)])
+      if (tolower(same) == tolower(v) && identical(descriptions, attr(data[[same]], "label", exact = TRUE)) &&
+          length(descriptions) == 1L && !same %in% vars && sum(key(vars) == key(v)) == 1L)
+        out$data_variable[i] <- same
     }
-    if (v %in% names(data)) out$data_variable[[i]] <- v else {
-      same <- names(data)[tolower(names(data)) == tolower(v)]
-      if (length(same) == 1L) out$suggestion[[i]] <- same
-      if (!nzchar(out$suggestion[[i]])) {
-        key <- function(x) tolower(gsub("[^[:alnum:]]", "", x))
-        same <- names(data)[key(names(data)) == key(v)]
-        if (length(same) == 1L) out$suggestion[[i]] <- same
-      }
-    }
+    j <- match(v, ordered$variable)
+    if (!layout || is.na(j)) next
+    target <- data_names[positions[j]]
+    if (target %in% vars) next
+    out$suggestion[i] <- target
+    # These variants preserve the item meaning. A different geographic level does not.
+    if (wording(v) != wording(target)) next
+    defs <- unique(records$value_code[records$variable == v & nzchar(records$value_code)])
+    observed <- factor_source_codes(unique(data[[target]]))
+    observed <- observed[!is.na(observed)]
+    if (length(observed) && length(defs) && all(observed %in% defs)) out$data_variable[i] <- target
+  }
+  out$suggestion[nzchar(out$data_variable)] <- ""
+  if (!is.null(previous)) {
+    at <- match(vars, previous$codebook_variable)
+    saved <- previous$data_variable[at]
+    keep <- !is.na(at) & !is.na(saved) & (saved == "" | saved %in% data_names)
+    out$data_variable[keep] <- saved[keep]
   }
   out
 }
@@ -33,6 +68,11 @@ mapped_codebook <- function(codebooks, mapping) {
   r$codebook_variable <- r$variable
   idx <- match(r$variable, mapping$codebook_variable)
   r$variable <- mapping$data_variable[idx]
+  contextual <- nzchar(r$context_variable)
+  if (any(contextual)) {
+    parent <- mapping$data_variable[match(r$context_variable[contextual], mapping$codebook_variable)]
+    r$context_variable[contextual] <- ifelse(is.na(parent), "", parent)
+  }
   cb$records <- r[!is.na(r$variable) & nzchar(r$variable), , drop = FALSE]
   cb
 }
@@ -49,10 +89,12 @@ codebook_conflicts <- function(rows) {
 }
 
 canonical_codebook_codes <- function(records, data) {
-  for (v in intersect(unique(records$variable), names(data))) {
+  indices <- which(nzchar(records$value_code))
+  by_variable <- split(indices, records$variable[indices])
+  for (v in intersect(names(by_variable), names(data))) {
     if ((!is.numeric(data[[v]]) && !isTRUE(attr(data[[v]], "codebookr_numeric", exact = TRUE))) ||
         inherits(data[[v]], c("Date", "POSIXt", "difftime"))) next
-    at <- which(records$variable == v & nzchar(records$value_code))
+    at <- by_variable[[v]]
     numeric_codes <- suppressWarnings(as.numeric(records$value_code[at]))
     valid <- is.finite(numeric_codes)
     records$value_code[at[valid]] <- as.character(numeric_codes[valid])
@@ -60,38 +102,109 @@ canonical_codebook_codes <- function(records, data) {
   records
 }
 
+# A raw value label can establish a nonresponse code without an extra codebook file.
+native_nonresponse <- function(x) {
+  labels <- factor_value_labels(x)
+  if (!length(labels)) return(NULL)
+  keep <- !is.na(labels) & names(labels) %in% c("모르겠음", "모르겠다", "응답거부", "응답 거부", "무응답")
+  values <- labels[keep]
+  if (!length(values)) return(NULL)
+  values[as.character(unname(values)) %in% raw_codes(unique(x))]
+}
+
+native_missing_rows <- function(records, data) {
+  rows <- lapply(intersect(unique(records$variable), names(data)), function(v) {
+    values <- native_nonresponse(data[[v]])
+    if (!length(values)) return(NULL)
+    data.frame(variable = v, label = "", value_code = as.character(unname(values)),
+      value_label = names(values), note = "", source_file = "원자료 값 라벨", source_loc = v)
+  })
+  found <- do.call(rbind, rows)
+  if (is.null(found)) return(records)
+  found <- normalize_codebook_records(found)
+  found$origin <- "data"
+  found$codebook_variable <- ""
+  rbind(records, found)
+}
+
+response_definitions <- function(rows) {
+  unique(rows[nzchar(rows$value_code) & nzchar(rows$value_label), c("value_code", "value_label"), drop = FALSE])
+}
+
+raw_label_conflict <- function(x, codes) {
+  native <- factor_value_labels(x)
+  idx <- match(codes$value_code, as.character(unname(native)))
+  any(!is.na(idx) & names(native)[idx] != codes$value_label, na.rm = TRUE)
+}
+
+binary_responses <- function(labels) {
+  labels <- sub("^아니오[[:space:]]*[(]해당[[:space:]]*없음[)]$", "아니오", labels)
+  length(labels) == 2L && setequal(labels, c("예", "아니오"))
+}
+
+infer_factor <- function(x, rows, codes, missing_codes) {
+  ordinary <- !codes$value_code %in% missing_codes
+  binary <- binary_responses(codes$value_label[ordinary])
+  types <- unique(rows$storage_type[nzchar(rows$storage_type)])
+  if (!(binary || identical(types, "Y")) || any(types %in% c("N", "T")) ||
+      anyDuplicated(codes$value_label) || factor_prohibited(rows)) return(FALSE)
+  observed <- factor_source_codes(unique(x))
+  observed <- observed[!is.na(observed)]
+  any(observed %in% codes$value_code[ordinary]) && all(observed %in% codes$value_code)
+}
+
 codebook_candidates <- function(data, codebooks, mapping) {
-  cb <- mapped_codebook(codebooks, mapping); r <- canonical_codebook_codes(cb$records, data)
-  good <- unique(r$variable)[vapply(unique(r$variable), function(v) !length(codebook_conflicts(r[r$variable == v, , drop = FALSE])) && length(unique(r$label[r$variable == v & nzchar(r$label)])) <= 1L, logical(1))]
-  eligible <- r[r$variable %in% good, , drop = FALSE]
-  out <- normalize_rules(heuristic_missing_rules(eligible, data))
-  for (v in good) {
-    rows <- eligible[eligible$variable == v, , drop = FALSE]
+  r <- canonical_codebook_codes(mapped_codebook(codebooks, mapping)$records, data)
+  r <- native_missing_rows(r, data)
+  variables <- unique(r$variable)
+  groups <- split(seq_len(nrow(r)), factor(r$variable, levels = variables))
+  eligible <- vapply(groups, function(i) {
+    rows <- r[i, , drop = FALSE]
+    !length(codebook_conflicts(rows)) && length(unique(rows$label[nzchar(rows$label)])) <= 1L &&
+      !raw_label_conflict(data[[rows$variable[1L]]], response_definitions(rows))
+  }, logical(1))
+  good <- names(groups)[eligible]
+  out <- normalize_rules(heuristic_missing_rules(r[r$variable %in% good, , drop = FALSE], data))
+  proposed <- lapply(good, function(v) {
+    rows <- r[groups[[v]], , drop = FALSE]
     label <- unique(rows$label[nzchar(rows$label)])
-    # Conflicting variable descriptions also need explicit human resolution.
-    if (length(label) > 1L) next
     if (!length(label)) label <- ""
-    codes <- rows[nzchar(rows$value_code) & nzchar(rows$value_label), c("value_code", "value_label"), drop = FALSE]
-    codes <- unique(codes)
-    missing_only <- !nzchar(label) && nrow(codes) && all(codes$value_code %in% unlist(lapply(out$values[out$variable == v], split_codes)))
-    if ((!nzchar(label) && !nrow(codes)) || missing_only) next
+    codes <- response_definitions(rows)
+    missing_codes <- unlist(lapply(out$values[out$variable == v], split_codes))
+    if (!nzchar(label) && all(codes$value_code %in% missing_codes)) return(NULL)
+    x <- data[[v]]
+    inferred <- nrow(codes) > 0L && infer_factor(x, rows, codes, missing_codes)
+    operation <- if (!is.factor(x) && (codebook_requests_factor(rows) || inferred)) "factor" else "labels"
+    # Do not attach binary metadata to a labelled amount with undeclared observed values.
+    binary <- binary_responses(codes$value_label[!codes$value_code %in% missing_codes])
+    if (operation == "labels" && binary && !inferred && inherits(x, "haven_labelled")) {
+      codes <- codes[FALSE, , drop = FALSE]
+      if (!nzchar(label)) return(NULL)
+    }
+    if (nrow(codes) && operation == "labels") {
+      native <- factor_value_labels(x)
+      extra <- !is.na(native) & !as.character(native) %in% codes$value_code
+      if (any(extra)) codes <- rbind(codes, data.frame(value_code = as.character(unname(native[extra])),
+        value_label = names(native)[extra]))
+    }
     p <- list(input = v, output = v, codes = codes$value_code, labels = codes$value_label, label = label)
-    candidate <- new_research_rule("labels", p, "\ucf54\ub4dc\ubd81\uc758 \ubcc0\uc218 \uc124\uba85\uacfc \uac12 \ub77c\ubca8 \uc801\uc6a9")
+    reason <- if (operation == "labels") "코드북의 변수 설명과 값 라벨 적용" else if (inferred)
+      "문항별 코드 정의와 원자료 응답값을 대조한 범주형 변환" else "코드북의 범주형 처리 지침과 응답명 적용"
+    candidate <- new_research_rule(operation, p, reason)
     candidate$source <- "codebook"
     candidate$evidence <- paste(unique(paste(rows$source_file, rows$source_loc, sep = " / ")), collapse = "; ")
-    if (codebook_requests_factor(rows) && !is.factor(data[[v]])) {
-      candidate$operation <- "factor"
-      candidate$reason <- "\ucf54\ub4dc\ubd81\uc758 \ubc94\uc8fc\ud615 \ucc98\ub9ac \uc9c0\uce68\uacfc \uc751\ub2f5\uba85 \uc801\uc6a9"
-    }
-    out <- append_rule_candidates(out, candidate, data)
-  }
-  out
+    candidate
+  })
+  append_rule_candidates(out, do.call(rbind, proposed), data)
 }
 
 codebook_comparison <- function(data, codebooks, mapping, decisions = NULL) {
   r <- canonical_codebook_codes(mapped_codebook(codebooks, mapping)$records, data)
+  r <- native_missing_rows(r, data)
+  groups <- split(seq_len(nrow(r)), r$variable)
+  missing_rules <- heuristic_missing_rules(r, data)
   rows <- lapply(names(data), function(v) {
-    defs <- r[r$variable == v, , drop = FALSE]; issues <- character()
+    defs <- r[groups[[v]], , drop = FALSE]; issues <- character()
     if (!nrow(defs)) issues <- "\uc5f0\uacb0\ub41c \ucf54\ub4dc\ubd81 \uc815\uc758\uac00 \uc5c6\uc2b5\ub2c8\ub2e4."
     conflicts <- codebook_conflicts(defs)
     category_names <- unique(defs[nzchar(defs$value_code) & nzchar(defs$value_label), c("value_code", "value_label"), drop = FALSE])
@@ -101,8 +214,20 @@ codebook_comparison <- function(data, codebooks, mapping, decisions = NULL) {
     if (length(conflicts)) issues <- c(issues, paste("\ucf54\ub4dc \uc815\uc758\uac00 \uc11c\ub85c \ub2e4\ub985\ub2c8\ub2e4:", paste(conflicts, collapse = ", ")))
     descriptions <- unique(defs$label[nzchar(defs$label)])
     if (length(descriptions) > 1L) issues <- c(issues, "\ubcc0\uc218 \uc124\uba85\uc774 \uc11c\ub85c \ub2e4\ub985\ub2c8\ub2e4.")
+    if (raw_label_conflict(data[[v]], category_names)) issues <- c(issues, "코드북과 원자료 값 라벨의 뜻이 서로 다릅니다.")
+    reference <- defs[nzchar(defs$context_variable), , drop = FALSE]
+    if (nrow(reference)) {
+      parent <- unique(reference$context_variable)
+      if (length(parent) == 1L && parent %in% names(data)) {
+        a <- factor_source_codes(data[[parent]]); b <- factor_source_codes(data[[v]])
+        observed_pairs <- paste(a, b, sep = "/")
+        allowed_pairs <- paste(reference$context_value, reference$context_code, sep = "/")
+        bad <- sum(!is.na(a) & !is.na(b) & !observed_pairs %in% allowed_pairs)
+        if (bad) issues <- c(issues, sprintf("행정구역 코드표에 없는 시도·시군구 조합 %d건.", bad))
+      }
+    }
     codes <- unique(defs$value_code[nzchar(defs$value_code)])
-    missing_codes <- unlist(lapply(heuristic_missing_rules(defs, data)$values, split_codes))
+    missing_codes <- unlist(lapply(missing_rules$values[missing_rules$variable == v], split_codes))
     observed <- factor_source_codes(data[[v]]); valid <- !is.na(observed)
     # A list of missing codes alone is not an exhaustive enumeration of valid codes.
     has_categories <- any(!codes %in% missing_codes)
@@ -126,7 +251,7 @@ codebook_comparison <- function(data, codebooks, mapping, decisions = NULL) {
     if (!is.null(decisions) && v %in% decisions$variable) {
       d <- decisions[match(v, decisions$variable), , drop = FALSE]; decision <- d$decision; reason <- d$reason
     }
-    data.frame(variable = v, codebook_variable = paste(unique(defs$codebook_variable), collapse = ", "),
+    data.frame(variable = v, codebook_variable = paste(unique(defs$codebook_variable[nzchar(defs$codebook_variable)]), collapse = ", "),
       label = paste(descriptions, collapse = " / "), status = state,
       n_missing = sum(is.na(data[[v]])), undefined_codes = if (has_categories) sum(valid & !observed %in% codes) else NA_integer_,
       out_of_range = outside, findings = paste(unique(issues), collapse = " "),

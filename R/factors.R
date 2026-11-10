@@ -94,6 +94,10 @@ with_codebook_factor_labels <- function(rules, data, codebooks, mapping) {
 codebook_requests_factor <- function(rows) {
   notes <- paste(rows$note, collapse = " ")
   positive <- grepl("\uba85\ubaa9|\ubc94\uc8fc\ud615|nominal|categorical|\\bfactor\\b", notes, ignore.case = TRUE, perl = TRUE)
-  negative <- grepl("\uc218\uce58\ud615|\uc5f0\uc18d\ud615|numeric|continuous|\ubc94\uc8fc\ud615.{0,8}\uc544\ub2d8|factor.{0,8}\uc544\ub2d8|not.{0,8}(categorical|nominal|factor)", notes, ignore.case = TRUE, perl = TRUE)
-  positive && !negative
+  positive && !factor_prohibited(rows)
+}
+
+factor_prohibited <- function(rows) {
+  notes <- paste(rows$note, collapse = " ")
+  grepl("\uc218\uce58\ud615|\uc5f0\uc18d\ud615|numeric|continuous|\ubc94\uc8fc\ud615.{0,8}\uc544\ub2d8|factor.{0,8}\uc544\ub2d8|not.{0,8}(categorical|nominal|factor)", notes, ignore.case = TRUE, perl = TRUE)
 }
