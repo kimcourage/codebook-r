@@ -51,7 +51,7 @@ codebookr_server <- function(input, output, session) {
     consent_revision(consent_revision() + 1L)
     shiny::updateCheckboxGroupInput(session, "consent",
       choices = stats::setNames(consent_key(),
-        "\uc804\uc1a1 \ub0b4\uc6a9\uc744 \uac80\ud1a0\ud588\uc73c\uba70 AI API \ud638\ucd9c\uc5d0 \ub3d9\uc758\ud569\ub2c8\ub2e4."),
+        "I have reviewed the request and agree to send it to the selected AI provider."),
       selected = character())
   }
 
@@ -98,7 +98,7 @@ codebookr_server <- function(input, output, session) {
     shiny::updateCheckboxGroupInput(session, "approved_rules",
                                     choices = choices[visible], selected = intersect(selected, keys[visible]))
     editor <- shiny::isolate(input$edit_rule)
-    shiny::updateSelectInput(session, "edit_rule", choices = c("\uc0c8 \uc791\uc5c5" = "new", choices[visible]),
+    shiny::updateSelectInput(session, "edit_rule", choices = c("New step" = "new", choices[visible]),
       selected = if (length(editor) == 1L && editor %in% keys[visible]) editor else "new")
   }
 
@@ -146,7 +146,7 @@ codebookr_server <- function(input, output, session) {
   })
 
   editor_context <- shiny::reactive({
-    if (is.null(dataset())) return(list(data = NULL, error = "\uc790\ub8cc\ub97c \uba3c\uc800 \uc62c\ub824 \uc8fc\uc138\uc694."))
+    if (is.null(dataset())) return(list(data = NULL, error = "Upload a dataset first."))
     index <- match(input$edit_rule, rule_keys())
     before <- if (length(index) == 1L && !is.na(index)) seq_len(index - 1L) else seq_len(nrow(rules()))
     selected <- before[rule_keys()[before] %in% approved_keys()]
@@ -155,8 +155,8 @@ codebookr_server <- function(input, output, session) {
   })
   output$editor_context_status <- shiny::renderText({
     context <- editor_context()
-    if (nzchar(context$error)) return(paste("\uc55e\uc120 \uc791\uc5c5\uc744 \ud655\uc778\ud574 \uc8fc\uc138\uc694:", context$error))
-    "\uc120\ud0dd\ud55c \uc55e\uc120 \uc791\uc5c5\uc758 \uacb0\uacfc\ub97c \uc0ac\uc6a9\ud569\ub2c8\ub2e4. \uc0c8 \ubcc0\uc218\uac00 \ubcf4\uc774\uc9c0 \uc54a\uc73c\uba74 \uadf8 \ubcc0\uc218\ub97c \ub9cc\ub4dc\ub294 \uc791\uc5c5\uc744 \uba3c\uc800 \uc120\ud0dd\ud558\uc138\uc694."
+    if (nzchar(context$error)) return(paste("Check the earlier steps.", context$error))
+    "Uses the results of earlier selected steps. To see a new variable, select the step that creates it."
   })
   shiny::observe({
     d <- editor_context()$data
@@ -209,11 +209,11 @@ codebookr_server <- function(input, output, session) {
       data_name(file$name[[1]])
       shiny::updateSelectInput(session, "manual_var", choices = names(d), selected = names(d)[[1]])
       rebuild_rules()
-      data_feedback("\uc790\ub8cc\ub97c \uc77d\uc5c8\uc2b5\ub2c8\ub2e4. \ubcc0\uc218 \uc774\ub984, \uc790\ub8cc\ud615\uacfc \uacb0\uce21 \ucf54\ub4dc\ub97c \ud655\uc778\ud558\uc138\uc694.")
-      shiny::showNotification(sprintf("\uc6d0\uc790\ub8cc: %s\ud589 \u00d7 %s\uc5f4", nrow(d), ncol(d)), type = "message")
+      data_feedback("Data loaded. Check the variable names, data types and missing value codes.")
+      shiny::showNotification(sprintf("Source data (%s, %s)", format_count(nrow(d), "row"), format_count(ncol(d), "column")), type = "message")
     }, error = function(e) {
       dataset(NULL)
-      data_feedback(paste0("\uc790\ub8cc \uc77d\uae30 \uc2e4\ud328: ", error_message(e)))
+      data_feedback(paste0("Could not load data. ", error_message(e)))
       warn(e)
     })
   }, ignoreNULL = FALSE, priority = 100)
@@ -229,13 +229,12 @@ codebookr_server <- function(input, output, session) {
       codebooks(cb)
       rebuild_rules()
       book_feedback(if (!nrow(cb$records))
-        "\ubcc0\uc218 \ud45c\ub97c \uc790\ub3d9\uc73c\ub85c \ucc3e\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4. \ubc1c\ucdcc\ubb38\uc744 \ud655\uc778\ud558\uace0 AI\ub85c \uc815\uc758\ub97c \uc77d\uac70\ub098 \uc9c1\uc811 \uc791\uc5c5\uc744 \ucd94\uac00\ud574 \uc8fc\uc138\uc694." else
-        "\uc77d\uc9c0 \ubabb\ud55c \ubd80\ubd84\uc774 \uc788\ub294\uc9c0 \ud655\uc778\ud55c \ub4a4 \ucf54\ub4dc\ubd81 \uac80\ud1a0\ub85c \ub118\uc5b4\uac00\uc138\uc694.")
-      shiny::showNotification(sprintf("\ucf54\ub4dc\ubd81 %d\uac1c \ud30c\uc77c\uc744 \uc77d\uc5c8\uc2b5\ub2c8\ub2e4.",
-                               nrow(input$book_files)), type = "message")
+        "No variable table found. Review the excerpts, then use AI to read definitions or add steps manually." else
+        "Check for missing sections before reviewing the codebook.")
+      shiny::showNotification(sprintf("Loaded %s.", format_count(nrow(input$book_files), "codebook")), type = "message")
     }, error = function(e) {
       codebooks(NULL)
-      book_feedback(paste0("\ucf54\ub4dc\ubd81 \uc77d\uae30 \uc2e4\ud328: ", error_message(e)))
+      book_feedback(paste0("Could not read the codebook. ", error_message(e)))
       warn(e)
     })
   }, ignoreNULL = FALSE, priority = 100)
@@ -250,7 +249,7 @@ codebookr_server <- function(input, output, session) {
     push_undo()
     proposed <- codebook_candidates(dataset(), codebooks(), mapping())
     set_rules(append_rule_candidates(rules(), proposed, dataset()))
-    rule_feedback("\uc0c8 \ucf54\ub4dc\ubd81 \ud6c4\ubcf4\ub97c \ucd94\uac00\ud588\uc2b5\ub2c8\ub2e4. \uae30\uc874 \uc791\uc5c5\uacfc \ud310\ub2e8\uc740 \uc720\uc9c0\ud569\ub2c8\ub2e4.")
+    rule_feedback("Added new suggestions. Your existing steps and decisions are unchanged.")
   }, priority = 75)
 
   shiny::observeEvent(input$edit_rule, {
@@ -310,53 +309,53 @@ codebookr_server <- function(input, output, session) {
     shiny::req(dataset())
     tryCatch({
       op <- input$manual_op
-      if (op == "binning" && workspace_mode() != "additional") stop("\uac12 \uad6c\uac04\uc73c\ub85c \ubc94\uc8fc\ud615 \ub9cc\ub4e4\uae30\ub294 \uacb0\uacfc \ud654\uba74\uc758 \ucd94\uac00 \uc804\ucc98\ub9ac\uc5d0\uc11c \uc0ac\uc6a9\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.", call. = FALSE)
-      if (workspace_mode() == "additional" && is.null(current_base())) stop("\ucf54\ub4dc\ubd81 \uae30\uc900 \uacb0\uacfc\ub97c \uba3c\uc800 \ub2e4\uc2dc \ud655\uc778\ud558\uace0 \uc2e4\ud589\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
-      if (op == "labels") stop("\ub77c\ubca8 \uc815\uc758\ub294 \ubcc0\uc218 \uc5f0\uacb0\uacfc \ucf54\ub4dc\ubd81 \uc6d0\ubb38\uc5d0\uc11c \ud655\uc778\ud574 \uc8fc\uc138\uc694. \uc81c\uc548\uc744 \uc81c\uc678\ud558\uac70\ub098 \ucf54\ub4dc\ubd81\uc744 \uace0\uce5c \ub4a4 \ub2e4\uc2dc \uc77d\uc744 \uc218 \uc788\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+      if (op == "binning" && workspace_mode() != "additional") stop("To group values into intervals, open Additional steps on the Results tab.", call. = FALSE)
+      if (workspace_mode() == "additional" && is.null(current_base())) stop("Review and rerun the initial steps first.", call. = FALSE)
+      if (op == "labels") stop("Check variable matches and the original codebook for label definitions. Skip this suggestion or correct the codebook and reload it.", call. = FALSE)
       candidate <- if (op %in% research_operations) research_rule_from_inputs(input, bin_rows_state()) else data.frame(
         id = 1L, variable = input$manual_var, operation = op,
         values = if (op == "set_na") trimws(input$manual_codes) else "",
         minimum = if (op == "reverse") input$manual_min else NA_real_,
         maximum = if (op == "reverse") input$manual_max else NA_real_,
-        reason = input$manual_reason, evidence = "\uc5f0\uad6c\uc790 \uc9c1\uc811 \uc9c0\uc815",
+        reason = input$manual_reason, evidence = "Entered manually",
         confidence = "manual", source = "manual", stringsAsFactors = FALSE
       )
-      if (!nzchar(trimws(candidate$reason[[1]]))) stop("\ubcc0\uacbd \uadfc\uac70\ub97c \uc785\ub825\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+      if (!nzchar(trimws(candidate$reason[[1]]))) stop("Enter a reason for this change.", call. = FALSE)
       context <- editor_context()
       if (op == "factor") candidate <- with_codebook_factor_labels(candidate, dataset(), codebooks(), mapping())
-      if (nzchar(context$error)) stop(paste("\uc55e\uc120 \uc791\uc5c5\uc744 \uba3c\uc800 \uc218\uc815\ud574 \uc8fc\uc138\uc694:", context$error), call. = FALSE)
+      if (nzchar(context$error)) stop(paste("Fix the earlier steps first.", context$error), call. = FALSE)
       check_rule(candidate, context$data)
       editor <- input$edit_rule
       if (length(editor) == 1L && !identical(editor, "new")) {
         index <- match(editor, rule_keys())
-        if (is.na(index) || !rules()$id[[index]] %in% active_rule_ids()) stop("\ubaa9\ub85d\uc5d0\uc11c \uae30\uc874 \uaddc\uce59\uc744 \ub2e4\uc2dc \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+        if (is.na(index) || !rules()$id[[index]] %in% active_rule_ids()) stop("Select the existing step again.", call. = FALSE)
         push_undo()
         updated <- edit_rule_candidate(rules(), match(editor, rule_keys()), candidate, context$data)
         set_rules(updated)
-        rule_feedback("\uc791\uc5c5\uc744 \uc218\uc815\ud588\uc2b5\ub2c8\ub2e4. \uc774 \uc791\uc5c5\uacfc \uc601\ud5a5\uc744 \ubc1b\ub294 \uc791\uc5c5\uc744 \ub2e4\uc2dc \uc120\ud0dd\ud558\uace0 \uacb0\uacfc\ub97c \ud655\uc778\ud558\uc138\uc694.")
+        rule_feedback("Step updated. Select it and any affected steps again, then check the results.")
         return(invisible(NULL))
       }
       updated <- append_rule_candidates(rules(), candidate, context$data)
       if (nrow(updated) == nrow(rules())) {
-        rule_feedback("\ub3d9\uc77c\ud55c \uaddc\uce59\uc774 \uc774\ubbf8 \uc874\uc7ac\ud569\ub2c8\ub2e4.")
-        shiny::showNotification("\ub3d9\uc77c\ud55c \uaddc\uce59\uc774 \uc774\ubbf8 \uc874\uc7ac\ud569\ub2c8\ub2e4.", type = "warning")
+        rule_feedback("This step already exists.")
+        shiny::showNotification("This step already exists.", type = "warning")
       } else {
         push_undo()
         if (workspace_mode() == "additional") additional_ids(union(additional_ids(), setdiff(updated$id, rules()$id)))
         set_rules(updated)
-        rule_feedback("\uc791\uc5c5\uc744 \ucd94\uac00\ud588\uc2b5\ub2c8\ub2e4. \ubaa9\ub85d\uc5d0\uc11c \uc120\ud0dd\ud558\uba74 \uacb0\uacfc\ub97c \ubbf8\ub9ac \ubcfc \uc218 \uc788\uc2b5\ub2c8\ub2e4.")
-        shiny::showNotification("\uc791\uc5c5\uc744 \ucd94\uac00\ud588\uc2b5\ub2c8\ub2e4.")
+        rule_feedback("Step added. Select it in the list to preview the results.")
+        shiny::showNotification("Step added.")
       }
     }, error = function(e) {
-      rule_feedback(paste0("\uc791\uc5c5\uc744 \uc800\uc7a5\ud558\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4: ", error_message(e)))
+      rule_feedback(paste0("Could not save the step. ", error_message(e)))
       warn(e)
     })
   })
 
   selected_editor_index <- function() {
     index <- match(input$edit_rule, rule_keys())
-    if (length(index) != 1L || is.na(index)) stop("\ubaa9\ub85d\uc5d0\uc11c \uae30\uc874 \uaddc\uce59\uc744 \ub2e4\uc2dc \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
-    if (!rules()$id[[index]] %in% active_rule_ids()) stop("\ud604\uc7ac \ub2e8\uacc4\uc758 \uc791\uc5c5\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (length(index) != 1L || is.na(index)) stop("Select the existing step again.", call. = FALSE)
+    if (!rules()$id[[index]] %in% active_rule_ids()) stop("Select a step from the current stage.", call. = FALSE)
     index
   }
   shiny::observeEvent(input$delete_rule, {
@@ -364,7 +363,7 @@ codebookr_server <- function(input, output, session) {
       index <- selected_editor_index()
       push_undo()
       set_rules(rules()[-index, , drop = FALSE])
-      rule_feedback("\uc791\uc5c5\uc744 \uc0ad\uc81c\ud588\uc2b5\ub2c8\ub2e4. \uc6d0\uc790\ub8cc\ub294 \uadf8\ub300\ub85c\uc785\ub2c8\ub2e4.")
+      rule_feedback("Step deleted. Your source data is unchanged.")
     }, error = function(e) rule_feedback(error_message(e)))
   })
   move_rule <- function(direction) {
@@ -376,7 +375,7 @@ codebookr_server <- function(input, output, session) {
       order <- seq_len(nrow(rules()))
       order[c(index, target)] <- order[c(target, index)]
       set_rules(rules()[order, , drop = FALSE], reset_approval = TRUE)
-      rule_feedback("\uc21c\uc11c\ub97c \ubc14\uafe8\uc2b5\ub2c8\ub2e4. \uc791\uc5c5\uc744 \ub2e4\uc2dc \uc120\ud0dd\ud558\uace0 \uacb0\uacfc\ub97c \ud655\uc778\ud558\uc138\uc694.")
+      rule_feedback("Order updated. Select your steps again and check the results.")
     }, error = function(e) rule_feedback(error_message(e)))
   }
   shiny::observeEvent(input$move_rule_up, move_rule(-1L))
@@ -385,19 +384,19 @@ codebookr_server <- function(input, output, session) {
   shiny::observeEvent(input$ai_button, {
     shiny::req(dataset(), codebooks())
     if (!identical(as.character(input$consent), consent_key())) {
-      ai_status("\ucf54\ub4dc\ubd81 \uc804\uc1a1 \ub0b4\uc6a9\uc744 \ud655\uc778\ud558\uace0 \ub3d9\uc758\uc5d0 \uccb4\ud06c\ud574 \uc8fc\uc138\uc694.")
-      shiny::showNotification("\ucf54\ub4dc\ubd81 \uc804\uc1a1 \ub0b4\uc6a9\uc744 \ud655\uc778\ud558\uace0 \ub3d9\uc758\uc5d0 \uccb4\ud06c\ud574 \uc8fc\uc138\uc694.",
+      ai_status("Review the request and check the consent box.")
+      shiny::showNotification("Review the request and check the consent box.",
                        type = "warning", duration = 8)
       return(invisible(NULL))
     }
     if (!nzchar(trimws(input$api_key))) {
-      ai_status("\ubcf8\uc778\uc758 API \ud0a4\ub97c \uc785\ub825\ud574 \uc8fc\uc138\uc694.")
-      shiny::showNotification("\ubcf8\uc778\uc758 API \ud0a4\ub97c \uc785\ub825\ud574 \uc8fc\uc138\uc694.", type = "warning")
+      ai_status("Enter your API key.")
+      shiny::showNotification("Enter your API key.", type = "warning")
       return(invisible(NULL))
     }
     tryCatch({
-      ai_status("AI\uac00 \ucf54\ub4dc\ubd81\uc744 \ud574\uc11d\ud558\uace0 \uc788\uc2b5\ub2c8\ub2e4...")
-      shiny::withProgress(message = "AI\uac00 \ucf54\ub4dc\ubd81\uc744 \ud574\uc11d\ud558\uace0 \uc788\uc2b5\ub2c8\ub2e4...", value = 0, {
+      ai_status("Reading the codebook with AI...")
+      shiny::withProgress(message = "Reading the codebook with AI...", value = 0, {
         proposed <- propose_ai_rules(dataset(), codebooks(), input$provider,
                                      input$api_key, input$model)
         extracted <- attr(proposed, "definitions")
@@ -416,18 +415,18 @@ codebookr_server <- function(input, output, session) {
         updated <- append_rule_candidates(updated, proposed, dataset())
         n_added <- nrow(updated) - nrow(rules())
         if (n_added > 0L) set_rules(updated)
-        ai_status(sprintf("AI \uc751\ub2f5 \uc644\ub8cc: \ud6c4\ubcf4 %d\uac1c \uc911 \uc0c8 \uaddc\uce59 %d\uac1c \ucd94\uac00. \uae30\uc874\uacfc \uc911\ubcf5\ub418\uac70\ub098 \uc720\ud6a8\ud558\uc9c0 \uc54a\uc740 \ud6c4\ubcf4\ub294 \ucd94\uac00\ud558\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4. \uc0c8 \uaddc\uce59\uc740 \uc2b9\uc778\uc774 \ud544\uc694\ud569\ub2c8\ub2e4.",
-                          nrow(proposed), n_added))
-        if (!is.null(extracted)) ai_status(paste(ai_status(), sprintf("\uc6d0\ubb38 \ud655\uc778\ub41c \uc815\uc758 %d\uac1c, \uc6d0\ubb38\uc744 \ud655\uc778\ud558\uc9c0 \ubabb\ud574 \uc81c\uc678\ud55c \uc815\uc758 %d\uac1c.", nrow(extracted), if (is.null(rejected)) 0L else rejected)))
+        ai_status(sprintf("AI review complete. Received %s and added %s. Duplicate and invalid suggestions were skipped. Review and approve new steps before applying them.",
+                          format_count(nrow(proposed), "suggestion"), format_count(n_added, "new step")))
+        if (!is.null(extracted)) ai_status(paste(ai_status(), sprintf("Verified %s and excluded %d without matching source text.", format_count(nrow(extracted), "definition"), if (is.null(rejected)) 0L else rejected)))
         shiny::showNotification(ai_status(), duration = 10)
       })
     }, error = function(e) {
       message <- error_message(e, input$api_key)
-      help <- if (grepl("401|authentication|invalid.*key", message, ignore.case = TRUE)) " API \ud0a4\uc640 \uc81c\uacf5\uc5c5\uccb4\ub97c \ud655\uc778\ud55c \ub4a4 \ub2e4\uc2dc \uc694\uccad\ud574 \uc8fc\uc138\uc694." else
-        if (grepl("429|rate.limit", message, ignore.case = TRUE)) " \ud638\ucd9c \ud55c\ub3c4\uc640 \uc794\uc561\uc744 \ud655\uc778\ud558\uace0 \uc7a0\uc2dc \ud6c4 \uc7ac\uc2dc\ub3c4\ud574 \uc8fc\uc138\uc694." else
-        if (grepl("404|model.*not", message, ignore.case = TRUE)) " \uc81c\uacf5\uc5c5\uccb4\uc5d0\uc11c \uc774\uc6a9 \uac00\ub2a5\ud55c \ubaa8\ub378 ID\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694." else
-        " \uc785\ub825 \ub0b4\uc6a9\uacfc \uc5f0\uacb0 \uc0c1\ud0dc\ub97c \ud655\uc778\ud55c \ub4a4 \ub2e4\uc2dc \uc694\uccad\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4."
-      ai_status(paste0("AI \uc694\uccad \uc2e4\ud328: ", message, help))
+      help <- if (grepl("401|authentication|invalid.*key", message, ignore.case = TRUE)) " Check your API key and provider, then try again." else
+        if (grepl("429|rate.limit", message, ignore.case = TRUE)) " Check your rate limit and balance, then try again later." else
+        if (grepl("404|model.*not", message, ignore.case = TRUE)) " Check which model IDs your provider supports." else
+        " Check the request and your connection, then try again."
+      ai_status(paste0("AI request failed. ", message, help))
       warn(e, input$api_key)
     })
   })
@@ -438,18 +437,18 @@ codebookr_server <- function(input, output, session) {
   output$rule_feedback <- shiny::renderText(rule_feedback())
   preview_description <- shiny::reactive({
     count <- nrow(selected_rules())
-    if (!count) return("\uc2e4\ud589\ud560 \uc791\uc5c5\uc744 \uc120\ud0dd\ud558\uba74 \uc608\uc0c1 \uacb0\uacfc\uac00 \ub098\ud0c0\ub0a9\ub2c8\ub2e4.")
+    if (!count) return("Select steps to preview the results.")
     p <- plan_preview()
-    if (!p$ok) return(paste0("\uba3c\uc800 \uc774 \ubd80\ubd84\uc744 \uc218\uc815\ud574 \uc8fc\uc138\uc694. ", p$error))
-    sprintf("\uc120\ud0dd\ud55c %d\uac1c \uc791\uc5c5\uc758 \uc608\uc0c1 \uacb0\uacfc\uc785\ub2c8\ub2e4. \ubb38\uc81c\uac00 \uc5c6\uc73c\uba74 \uc544\ub798\uc5d0\uc11c \uc801\uc6a9\ud558\uc138\uc694.", count)
+    if (!p$ok) return(paste0("Fix this issue first. ", p$error))
+    sprintf("Preview of selected steps (%d). Apply them below when ready.", count)
   })
   output$preview_status <- shiny::renderText(preview_description())
   output$execution_plan_summary <- shiny::renderText(sub(
-    "\ubb38\uc81c\uac00 \uc5c6\uc73c\uba74 \uc544\ub798\uc5d0\uc11c \uc801\uc6a9\ud558\uc138\uc694.",
-    "\uc544\ub798 \ubc84\ud2bc\uc744 \ub204\ub974\uba74 \uc120\ud0dd\ud55c \uc791\uc5c5\uc744 \uc2b9\uc778\ud558\uace0 \uc2e4\ud589\ud569\ub2c8\ub2e4.",
+    "Apply them below when ready.",
+    "Applying these steps confirms your approval.",
     preview_description(), fixed = TRUE))
   shiny::observeEvent(input$go_codebook, {
-    if (is.null(dataset()) || is.null(codebooks())) { mapping_feedback("\uc6d0\uc790\ub8cc\uc640 \ucf54\ub4dc\ubd81\uc744 \ubaa8\ub450 \uc5f0\uacb0\ud574 \uc8fc\uc138\uc694."); return() }
+    if (is.null(dataset()) || is.null(codebooks())) { mapping_feedback("Connect both your data and codebook."); return() }
     workspace_mode("codebook"); set_rules(rules())
     shiny::updateTabsetPanel(session, "main_tabs", selected = "codebook")
   })
@@ -460,8 +459,8 @@ codebookr_server <- function(input, output, session) {
 
   output$dataset_status <- shiny::renderText({
     d <- dataset()
-    if (is.null(d)) return("\uc6d0\uc790\ub8cc\ub97c \uc62c\ub824 \uc8fc\uc138\uc694.")
-    sprintf("%s (%s\ud589, \ubcc0\uc218 %s\uac1c)", data_name(), nrow(d), ncol(d))
+    if (is.null(d)) return("Upload a dataset.")
+    sprintf("%s (%s, %s)", data_name(), format_count(nrow(d), "row"), format_count(ncol(d), "variable"))
   })
   output$metadata_table <- shiny::renderTable({
     shiny::req(dataset())
@@ -471,8 +470,8 @@ codebookr_server <- function(input, output, session) {
   output$book_summary <- shiny::renderTable({
     shiny::req(codebooks())
     x <- codebooks()$summary
-    x$recognized <- ifelse(x$recognized, "\uc778\uc2dd\ub428", "\uc9c1\uc811 \ud655\uc778 \ud544\uc694")
-    names(x) <- c("\ud30c\uc77c", "\uc2dc\ud2b8 \ub610\ub294 \uad6c\uac04", "\ud45c \uc778\uc2dd", "\ubcc0\uc218 \uc218", "\ud655\uc778\uc0ac\ud56d")
+    x$recognized <- ifelse(x$recognized, "Detected", "Check manually")
+    names(x) <- c("File", "Sheet or section", "Table detection", "Variables", "Findings")
     x
   }, striped = TRUE, rownames = FALSE)
   output$book_excerpts <- shiny::renderText({
@@ -484,7 +483,7 @@ codebookr_server <- function(input, output, session) {
     shiny::req(codebooks())
     x <- head(codebooks()$records, 35L)
     x <- x[c("variable", "label", "value_code", "value_label", "note", "source_file", "source_loc")]
-    names(x) <- c("\ubcc0\uc218", "\uc124\uba85", "\ucf54\ub4dc", "\uac12 \uc124\uba85", "\ube44\uace0", "\ud30c\uc77c", "\ubb38\uc11c \uc704\uce58")
+    names(x) <- c("Variable", "Description", "Code", "Value label", "Notes", "File", "Location")
     x
   }, striped = TRUE, rownames = FALSE)
   output$payload_preview <- shiny::renderText({
@@ -516,10 +515,10 @@ codebookr_server <- function(input, output, session) {
   shiny::observeEvent(input$run_button, {
     shiny::req(dataset())
     tryCatch({
-      if (is.null(codebooks())) stop("\ucf54\ub4dc\ubd81\uc744 \uba3c\uc800 \uc5f0\uacb0\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
-      if (workspace_mode() == "additional" && is.null(current_base())) stop("\ucf54\ub4dc\ubd81 \uae30\uc900 \uacb0\uacfc\uac00 \ubc14\ub00c\uc5c8\uc2b5\ub2c8\ub2e4. \uae30\ubcf8 \ucc98\ub9ac\ub97c \uba3c\uc800 \ub2e4\uc2dc \uc2e4\ud589\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+      if (is.null(codebooks())) stop("Connect a codebook first.", call. = FALSE)
+      if (workspace_mode() == "additional" && is.null(current_base())) stop("The initial results have changed. Run the initial steps again.", call. = FALSE)
       approved <- selected_rules()
-      if (!nrow(approved)) stop("\uc2e4\ud589\ud560 \uc791\uc5c5\uc744 \ud558\ub098 \uc774\uc0c1 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+      if (!nrow(approved)) stop("Select at least one step to apply.", call. = FALSE)
       # Apply the displayed row order, independent of stable display IDs.
       applied <- apply_approved_rules(dataset(), approved)
       # Verify generated standalone script can be constructed before marking success.
@@ -533,26 +532,26 @@ codebookr_server <- function(input, output, session) {
       if (workspace_mode() == "codebook") base_result(result())
       shiny::updateTabsetPanel(session, "main_tabs", selected = "execute")
       execution_feedback("")
-      shiny::showNotification("\uc2b9\uc778\ud55c \uc804\ucc98\ub9ac \uaddc\uce59\uc774 \uc801\uc6a9\ub418\uc5c8\uc2b5\ub2c8\ub2e4.", type = "message")
+      shiny::showNotification("Approved steps applied.", type = "message")
     }, error = function(e) {
       result(NULL)
-      execution_feedback(paste0("\uc2e4\ud589\uc744 \uc911\ub2e8\ud588\uc2b5\ub2c8\ub2e4: ", error_message(e)))
+      execution_feedback(paste0("Processing stopped. ", error_message(e)))
       warn(e)
     })
   })
 
   output$run_status <- shiny::renderText({
     x <- current_result()
-    if (is.null(x)) return(if (nzchar(execution_feedback())) execution_feedback() else "\uc2e4\ud589 \uacb0\uacfc\uac00 \uc5c6\uc2b5\ub2c8\ub2e4. \uc791\uc5c5\uc744 \uc120\ud0dd\ud558\uace0 \ubbf8\ub9ac\ubcf4\uae30\ub97c \ud655\uc778\ud55c \ub4a4 \uc2e4\ud589\ud574 \uc8fc\uc138\uc694.")
-    sprintf("%d\uac1c \uc791\uc5c5\uc744 \uc2e4\ud589\ud588\uc2b5\ub2c8\ub2e4. \uacb0\uacfc\ub294 %d\ud589, %d\uc5f4\uc785\ub2c8\ub2e4.",
-            nrow(x$approved), nrow(x$applied$data), ncol(x$applied$data))
+    if (is.null(x)) return(if (nzchar(execution_feedback())) execution_feedback() else "No results yet. Select steps, check the preview and apply them.")
+    sprintf("Applied %s. The result has %s and %s.", format_count(nrow(x$approved), "step"),
+            format_count(nrow(x$applied$data), "row"), format_count(ncol(x$applied$data), "column"))
   })
   output$audit_table <- shiny::renderTable({
     shiny::req(current_result())
     x <- current_result()$applied$audit
     x <- x[c("id", "variable", "operation", "n_affected", "missing_before", "missing_after", "rows_before", "rows_after", "note")]
     x$operation <- operation_label(x$operation)
-    names(x) <- c("\ubc88\ud638", "\ubcc0\uc218", "\uc791\uc5c5", "\uc801\uc6a9 \uc218", "\uacb0\uce21 \uc218 (\uc804)", "\uacb0\uce21 \uc218 (\ud6c4)", "\ud589 \uc218 (\uc804)", "\ud589 \uc218 (\ud6c4)", "\uacc4\uc0b0 \uae30\uc900")
+    names(x) <- c("ID", "Variable", "Step", "Rows affected", "Missing before", "Missing after", "Rows before", "Rows after", "Calculation details")
     x
   }, striped = TRUE, rownames = FALSE)
   output$after_metadata <- shiny::renderTable({
@@ -562,9 +561,9 @@ codebookr_server <- function(input, output, session) {
   output$download_controls <- shiny::renderUI({
     if (is.null(current_result())) {
       return(shiny::tags$p(class = "hint",
-        "\uaddc\uce59\uc744 \uc2b9\uc778\ud558\uace0 \uc2e4\ud589\ud558\uba74 ZIP\uc744 \ub2e4\uc6b4\ub85c\ub4dc\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4."))
+        "Approve and apply your steps to download the ZIP file."))
     }
-    shiny::downloadButton("download_bundle", if (workspace_mode() == "additional") "\ucd94\uac00 \uc791\uc5c5 \ud3ec\ud568 ZIP" else "\uacb0\uacfc \ub2e4\uc6b4\ub85c\ub4dc (ZIP)")
+    shiny::downloadButton("download_bundle", if (workspace_mode() == "additional") "Download with additional steps (ZIP)" else "Download results (ZIP)")
   })
   output$download_bundle <- shiny::downloadHandler(
     filename = function() sprintf("codebookr-results-%s.zip", format(Sys.Date(), "%Y%m%d")),

@@ -19,12 +19,12 @@ testthat::test_that("Korean CSV encodings and explicit character columns are hon
   d <- read_dataset(path, csv_encoding = "CP949", character_columns = "번호")
   testthat::expect_identical(d$번호, c("123", "456"))
   testthat::expect_identical(d$응답, c("동의", "거절"))
-  testthat::expect_error(read_dataset(path, csv_encoding = "CP949", character_columns = "absent"), "변수명이 없습니다")
+  testthat::expect_error(read_dataset(path, csv_encoding = "CP949", character_columns = "absent"), "text columns were not found")
 })
 
 testthat::test_that("malformed CSV cannot silently produce a partial dataset", {
   path <- write_test_csv("id,q\n1,2,extra\n2,3\n")
-  testthat::expect_error(suppressWarnings(read_dataset(path)), "CSV 구조 오류")
+  testthat::expect_error(suppressWarnings(read_dataset(path)), "CSV parsing errors")
 })
 
 testthat::test_that("SPSS imports preserve value labels, variable labels and user missing codes", {
@@ -58,10 +58,10 @@ testthat::test_that("Stata labels and tagged missing values survive import", {
 testthat::test_that("unsupported RDS columns and duplicate names fail clearly", {
   path <- tempfile(fileext = ".rds")
   saveRDS(data.frame(id = 1:2, nested = I(list(1:2, 3:4))), path)
-  testthat::expect_error(read_dataset(path), "목록이나 행렬")
+  testthat::expect_error(read_dataset(path), "list or matrix")
   d <- data.frame(a = 1, b = 2); names(d) <- c("q", "q")
   saveRDS(d, path)
-  testthat::expect_error(read_dataset(path), "중복")
-  testthat::expect_error(read_dataset(write_test_csv("q,q\n1,2\n")), "중복")
-  testthat::expect_error(read_dataset(write_test_csv("q,\n1,2\n")), "비어")
+  testthat::expect_error(read_dataset(path), "duplicated")
+  testthat::expect_error(read_dataset(write_test_csv("q,q\n1,2\n")), "duplicated")
+  testthat::expect_error(read_dataset(write_test_csv("q,\n1,2\n")), "blank")
 })

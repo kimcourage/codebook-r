@@ -6,12 +6,12 @@ testthat::test_that("composites enforce minimum answers and never turn all missi
   sum_rule <- research_rule("composite", composite_parameters(method = "sum", min_valid = 1L))
   testthat::expect_equal(apply_approved_rules(d, sum_rule)$data$score, c(4, 3, 5, NA))
   testthat::expect_identical(x$data[names(d)], d)
-  testthat::expect_error(apply_approved_rules(d, research_rule("composite", composite_parameters(min_valid = 3))), "최소 응답")
-  testthat::expect_error(apply_approved_rules(d, research_rule("composite", composite_parameters(min_valid = 0))), "최소 응답")
-  testthat::expect_error(apply_approved_rules(d, research_rule("composite", composite_parameters(output = "q1"))), "이미 있는")
-  testthat::expect_error(apply_approved_rules(transform(d, q1 = factor(q1)), mean_rule), "숫자")
-  testthat::expect_error(apply_approved_rules(transform(d, q1 = Inf), mean_rule), "무한값")
-  testthat::expect_error(apply_approved_rules(transform(d, q1 = 1 + 2i), mean_rule), "숫자")
+  testthat::expect_error(apply_approved_rules(d, research_rule("composite", composite_parameters(min_valid = 3))), "minimum number of responses")
+  testthat::expect_error(apply_approved_rules(d, research_rule("composite", composite_parameters(min_valid = 0))), "minimum number of responses")
+  testthat::expect_error(apply_approved_rules(d, research_rule("composite", composite_parameters(output = "q1"))), "already in use")
+  testthat::expect_error(apply_approved_rules(transform(d, q1 = factor(q1)), mean_rule), "numeric")
+  testthat::expect_error(apply_approved_rules(transform(d, q1 = Inf), mean_rule), "infinite values")
+  testthat::expect_error(apply_approved_rules(transform(d, q1 = 1 + 2i), mean_rule), "numeric")
 })
 
 testthat::test_that("SPSS missing codes are excluded from arithmetic without modifying originals", {
@@ -32,9 +32,9 @@ testthat::test_that("centering and z scores use explicit reference rows and samp
   testthat::expect_equal(details$constants$reference_n, 3)
   fixed <- research_rule("standardize", scale_parameters(reference = "fixed", center = 10, scale = 2))
   testthat::expect_equal(apply_approved_rules(d, fixed)$data$score_z, c(-4.5, -4, -3.5, NA))
-  testthat::expect_error(apply_approved_rules(data.frame(score = c(2, 2)), r), "표준편차")
-  testthat::expect_error(apply_approved_rules(data.frame(score = c(NA_real_, NA)), r), "유효 응답")
-  testthat::expect_error(apply_approved_rules(d, research_rule("standardize", scale_parameters(reference = "fixed", scale = 0))), "0보다")
+  testthat::expect_error(apply_approved_rules(data.frame(score = c(2, 2)), r), "standard deviation")
+  testthat::expect_error(apply_approved_rules(data.frame(score = c(NA_real_, NA)), r), "valid responses")
+  testthat::expect_error(apply_approved_rules(d, research_rule("standardize", scale_parameters(reference = "fixed", scale = 0))), "greater than zero")
 })
 
 testthat::test_that("group and person reference choices retain the unit of analysis", {
@@ -43,12 +43,12 @@ testthat::test_that("group and person reference choices retain the unit of analy
   x <- apply_approved_rules(d, research_rule("center", p))
   testthat::expect_equal(x$data$centered, c(0, 2, 0, 2))
   testthat::expect_equal(jsonlite::fromJSON(x$audit$details[[1]])$constants$center, c(1, 5))
-  testthat::expect_error(apply_approved_rules(d, research_rule("standardize", p)), "표준편차")
+  testthat::expect_error(apply_approved_rules(d, research_rule("standardize", p)), "standard deviation")
   p$reference_values <- "absent"
-  testthat::expect_error(apply_approved_rules(d, research_rule("center", p)), "유효 응답")
+  testthat::expect_error(apply_approved_rules(d, research_rule("center", p)), "valid responses")
   p$reference <- "all"
   d$id[[1]] <- NA_character_
-  testthat::expect_error(apply_approved_rules(d, research_rule("center", p)), "결측값")
+  testthat::expect_error(apply_approved_rules(d, research_rule("center", p)), "missing")
 })
 
 testthat::test_that("multi-measure long and wide transformations round-trip values and identifiers", {
@@ -74,23 +74,23 @@ testthat::test_that("single-measure long keeps missing visits unless explicitly 
   p$drop_na <- TRUE
   testthat::expect_equal(nrow(apply_approved_rules(d, research_rule("long", p))$data), 2L)
   p$prefix <- "wrong"
-  testthat::expect_error(apply_approved_rules(d, research_rule("long", p)), "접두어")
+  testthat::expect_error(apply_approved_rules(d, research_rule("long", p)), "prefix")
 })
 
 testthat::test_that("reshape refuses ambiguous keys, name collisions and loss of varying columns", {
   d <- research_fixture(); d$id[[2]] <- d$id[[1]]
-  testthat::expect_error(apply_approved_rules(d, research_rule("long", long_parameters())), "중복")
+  testthat::expect_error(apply_approved_rules(d, research_rule("long", long_parameters())), "Duplicate")
   d <- research_fixture(); p <- long_parameters(); p$time <- "cohort"
-  testthat::expect_error(apply_approved_rules(d, research_rule("long", p)), "겹칩니다")
+  testthat::expect_error(apply_approved_rules(d, research_rule("long", p)), "conflicts")
   p <- long_parameters(); d$q1_post <- letters[1:4]
   testthat::expect_error(apply_approved_rules(d, research_rule("long", p)))
   d <- apply_approved_rules(research_fixture(), research_rule("long", p))$data
   p <- list(ids = "id", time = "occasion", values = "q1", separator = "_")
   testthat::expect_error(apply_approved_rules(d, research_rule("wide", p)), "q2")
   p$values <- c("q1", "q2")
-  testthat::expect_error(apply_approved_rules(rbind(d, d[1, ]), research_rule("wide", p)), "중복")
+  testthat::expect_error(apply_approved_rules(rbind(d, d[1, ]), research_rule("wide", p)), "Duplicate")
   d$occasion[[1]] <- NA_character_
-  testthat::expect_error(apply_approved_rules(d, research_rule("wide", p)), "결측값")
+  testthat::expect_error(apply_approved_rules(d, research_rule("wide", p)), "missing")
 })
 
 testthat::test_that("uneven panels create missing cells and preserve constant metadata", {
@@ -104,9 +104,9 @@ testthat::test_that("uneven panels create missing cells and preserve constant me
 testthat::test_that("version checks and AI boundaries prevent unsupported research operations", {
   d <- data.frame(q1 = 1, q2 = 2); r <- research_rule("composite", composite_parameters())
   r$schema_version <- 99L
-  testthat::expect_error(apply_approved_rules(d, r), "지원하지 않는")
+  testthat::expect_error(apply_approved_rules(d, r), "Unsupported")
   r$schema_version <- 2L; r$parameters <- "not JSON"
-  testthat::expect_error(apply_approved_rules(d, r), "설정")
+  testthat::expect_error(apply_approved_rules(d, r), "settings")
   r <- research_rule("composite", composite_parameters()); r$source <- "AI"
   testthat::expect_equal(nrow(append_rule_candidates(empty_rules(), r, d)), 0L)
 })
@@ -123,7 +123,7 @@ testthat::test_that("a complete research plan replays from a standalone script",
   applied <- apply_approved_rules(d, r)
   testthat::expect_equal(dim(applied$data), c(4L, 12L))
   testthat::expect_equal(preview$report$rows_after, c(8, 8, 8, 8, 4))
-  testthat::expect_identical(preview$report$type_before, c("표", "새 변수", "새 변수", "새 변수", "표"))
+  testthat::expect_identical(preview$report$type_before, c("Table", "New variable", "New variable", "New variable", "Table"))
   root <- normalizePath(testthat::test_path("..", ".."))
   dir <- tempfile(); dir.create(dir)
   raw <- file.path(dir, "raw.rds"); saveRDS(d, raw)
@@ -140,9 +140,9 @@ testthat::test_that("a complete research plan replays from a standalone script",
 testthat::test_that("reshape stops excessive expansion and inconsistent wave labels", {
   d <- data.frame(id = seq_len(3000), wave = seq_len(3000), score = 1)
   p <- list(ids = "id", time = "wave", values = "score", separator = "_")
-  testthat::expect_error(apply_approved_rules(d, research_rule("wide", p)), "500만 셀")
+  testthat::expect_error(apply_approved_rules(d, research_rule("wide", p)), "5 million cells")
   d <- research_fixture()
   attr(d$q1_pre, "label") <- "Before"
   attr(d$q1_post, "label") <- "After"
-  testthat::expect_error(apply_approved_rules(d, research_rule("long", long_parameters())), "라벨")
+  testthat::expect_error(apply_approved_rules(d, research_rule("long", long_parameters())), "labels")
 })

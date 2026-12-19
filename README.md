@@ -1,109 +1,90 @@
 # CodebookR
 
-**코드북을 바탕으로 설문자료를 정리하고, 분석에 필요한 변수를 준비하는 R 패키지입니다.**
+Prepare survey data for analysis in R using your codebook. CodebookR compares the recorded values with variable descriptions, response codes and missing value definitions. You can inspect each suggestion, preview its effect and choose which steps to run.
 
-CodebookR는 원자료와 코드북을 함께 읽어 변수 설명, 응답 코드, 결측값 정의를 대조합니다. 브라우저 화면에서 처리할 작업을 선택하고 적용 전후를 확인할 수 있으며, 승인한 작업만 실행합니다. 정리된 데이터와 함께 처리 과정을 재현할 수 있는 R 코드와 변경 기록을 제공합니다.
+The app runs locally in your browser. Your source file stays unchanged. Along with the cleaned data, you get an R script that reproduces your steps and a log of what changed.
 
-## 설치와 실행
+## Install and run
 
-R 4.2 이상이 필요합니다. R 또는 RStudio의 Console에서 다음을 실행하세요.
+Use R 4.2 or later. Run these commands in the R or RStudio console to install the package from GitHub, including its required dependencies.
 
 ```r
-install.packages("remotes")  # 처음 한 번
+install.packages("remotes")  # Once
 remotes::install_github("kimcourage/codebook-r")
-
 codebookr::run_app()
 ```
 
-필수 R 패키지는 함께 설치됩니다. 설치 후에는 `codebookr::run_app()`으로 앱을 열 수 있습니다. 화면은 브라우저에 표시되며, 데이터 처리는 내 컴퓨터의 R에서 실행됩니다. RStudio는 선택 사항입니다.
+To update, repeat the `install_github()` command.
 
-업데이트하려면 `remotes::install_github("kimcourage/codebook-r")`를 다시 실행하세요.
+## Try the sample survey
 
-## 처음 사용하기
+1. On **Connect files**, choose **Try the sample data and codebook**. Check the variable matches and select **Continue to review**.
+2. On **Review and apply**, inspect `gender`. The sample codebook defines 1 as Male, 2 as Female and 9 as No response. Select the step that sets 9 to missing, then select the factor conversion. Check the preview and click **Apply selected steps**.
+3. On **Results**, check that the two nonresponses are missing and the remaining values have the expected labels. Choose **Download results (ZIP)**. To keep working with the initial results, choose **Additional steps**.
 
-앱의 **예제 자료와 코드북으로 살펴보기**를 누르면 파일을 준비하지 않고도 주요 기능을 사용해 볼 수 있습니다.
+To save your work, expand **Save or reopen a project** and choose **Save project**. To resume, connect the same files with the same CSV options, then open the saved JSON file. File names and contents must match. Review your steps and select them again before applying them.
 
-1. **자료 연결**: 원자료와 코드북을 불러오고, 변수 연결과 읽어 온 내용을 확인합니다.
-2. **검토와 적용**: 변수별 코드북 근거와 실제 값을 비교합니다. 결측값 처리 등 필요한 작업을 선택하고, 미리보기에서 변화를 확인한 뒤 적용합니다.
-3. **결과 받기**: 정리된 자료를 내려받습니다. 합성변수 계산이나 자료 형태 변환이 필요하면 기본 결과에 이어서 작업할 수 있습니다.
+## Use your own files
 
-작업 설정은 파일로 저장할 수 있습니다. 나중에 같은 원자료와 코드북을 연결해 저장한 설정을 불러오면 검토를 이어갈 수 있습니다.
-
-## 주요 기능
-
-| 작업 | 설명 |
+| Input | Supported formats |
 | --- | --- |
-| 코드북 대조 | 변수 설명, 응답 코드, 결측값 정의를 연결하고 코드 목록에 없는 값이나 허용 범위 밖 값을 확인합니다. |
-| 기본 전처리 | 지정한 코드를 결측값으로 바꾸고, 변수 설명과 값 라벨을 적용하거나 역코딩을 수행합니다. |
-| 범주형 변환 | 응답 코드를 코드북의 범주명을 가진 factor로 변환합니다. |
-| 합성변수 | 여러 문항의 합계 또는 평균을 계산합니다. 계산에 필요한 최소 응답 문항 수를 지정할 수 있습니다. |
-| 중심화와 표준화 | 전체, 집단별 또는 개인별 기준으로 중심화와 z점수 표준화를 수행합니다. |
-| 자료 형태 변환 | 반복측정 자료를 long 또는 wide 형태로 변환합니다. |
-| 구간별 범주형 변환 | 추가 전처리에서 나이, 소득 등의 수치형 변수를 원하는 구간으로 나눠 새 factor 변수를 만듭니다. |
-| 적용 전 미리보기 | 작업 순서에 따른 값, 결측 수, 자료형과 자료 크기의 변화를 확인합니다. |
+| Source data | CSV, SPSS (`.sav`), Stata (`.dta`) or RDS containing a data frame |
+| One or more codebooks | Excel (`.xlsx`, `.xls`), CSV or PDF with selectable text |
 
-## 지원 파일
+The upload limit is 150 MiB per request. Scanned PDFs require OCR before import. Inspect the import summary and excerpts to check for skipped sections or unrecognized tables.
 
-| 구분 | 형식 |
+For a tabular codebook, use a header row with names such as `Variable`, `Description`, `Value`, `Value label` and `Notes`. You can also supply `Minimum`, `Maximum` and `Measurement`. Use a separate row for each response code. You can leave the variable name blank on continuation rows.
+
+The interface is in English. Variable names, labels and quoted evidence retain their source language. CodebookR also recognizes Korean survey headers and supports UTF-8, CP949 and EUC-KR CSV files. Use **CSV import options** to specify additional columns to read as text. Codes with leading zeros and integers with 16 or more digits are read as text automatically.
+
+## Review and prepare variables
+
+| Task | What you can do |
 | --- | --- |
-| 원자료 | CSV, SPSS (`.sav`), Stata (`.dta`), RDS |
-| 코드북 | Excel (`.xlsx`, `.xls`), CSV, 텍스트형 PDF |
+| Check the codebook | Match variables, inspect frequencies, identify conflicting definitions and flag values outside the listed codes or permitted range. |
+| Handle missing values | Choose which codes to replace with `NA`. Check the evidence for each code before applying it. |
+| Apply labels or create factors | Attach variable descriptions and value labels without changing values, or convert response codes to factors using category names. |
+| Reverse code | Set the scale endpoints. Handle missing codes outside those bounds first. |
+| Create composite scores | Calculate a sum or mean and set the minimum number of answered items. |
+| Center or standardize | Use the full dataset, groups or individuals. Estimate reference values from all rows or a subset, or specify fixed values for the full dataset. |
+| Reshape repeated measures | Convert between wide and long formats using ID variables, measures and time points. |
+| Group numeric values | In **Additional steps**, define intervals, choose which endpoints to include and create a new factor. |
+| Preview and review | Check values, labels, missing counts, types and dimensions in step order. Record decisions and reasons for individual variables. |
 
-여러 코드북을 함께 불러올 수 있습니다. 스캔 이미지로 된 PDF의 문자 인식(OCR)은 현재 지원하지 않습니다.
+Applying steps does not resolve every finding. Check the source documents for skip patterns, scoring instructions and any deferred decisions before analysis.
 
-## 결과 파일
+## Download and reproduce results
 
-결과는 ZIP 파일로 내려받습니다. 분석에 사용할 데이터뿐 아니라, 어떤 처리를 했는지 확인하고 같은 처리를 다시 실행하는 데 필요한 파일을 함께 제공합니다.
+The ZIP archive includes the following files.
 
-| 파일 | 용도 |
+| File | Contents |
 | --- | --- |
-| `cleaned_data.rds` | 승인한 작업이 반영된 데이터입니다. R에서 `readRDS()`로 불러와 분석할 수 있습니다. |
-| `preprocessing.R` | 원자료에서 결과를 다시 만드는 R 코드입니다. 처리 과정을 검토하거나 공동연구자와 공유할 때 활용할 수 있습니다. |
-| `approved_rules.csv`, `audit.csv` | 적용한 작업과 변경 내역을 확인할 수 있습니다. |
-| `before_metadata.csv`, `after_metadata.csv` | 처리 전후의 변수 정보를 비교할 수 있습니다. |
+| `cleaned_data.rds` | Processed data with R attributes. Open it with `readRDS("cleaned_data.rds")`. |
+| `preprocessing.R` | Standalone R script that reruns the approved steps on the original data. |
+| `approved_rules.csv`, `audit.csv` | Approved steps, supporting evidence, settings and changes. |
+| `before_metadata.csv`, `after_metadata.csv` | Variable types, labels and missing counts before and after processing. |
+| `variable_mapping.csv`, `codebook_definitions.csv`, `codebook_documents.csv` | Variable matches, extracted definitions, source locations and import limits. |
+| `codebook_review.csv`, `codebook_after_review.csv` | Original findings and decisions, followed by checks on the initial results before additional steps. |
+| `session_info.txt`, `README.txt` | R and package versions and instructions for rerunning the analysis. |
 
-코드북 정의와 변수 연결, 대조 결과, 실행 환경 정보도 함께 포함됩니다.
+To reproduce a result, extract the ZIP, open a terminal in that folder and run the script with your original data file.
 
-## AI로 코드북 읽기
+```sh
+Rscript preprocessing.R path/to/original_data.csv reproduced.rds
+```
 
-AI는 코드북의 변수 정의와 처리 지침을 읽는 보조 기능입니다. AI 없이도 코드북을 대조하고 전처리할 수 있습니다.
+## Optional AI assistance
 
-AI 기능을 사용하려면 다음 패키지를 설치하세요.
+You can complete the entire workflow without AI. To request help extracting definitions and suggesting steps, install the optional package.
 
 ```r
 install.packages("ellmer")
 ```
 
-앱의 **AI로 코드북 읽기**에서 OpenAI, Anthropic 또는 Google Gemini를 선택하고 해당 제공업체의 API 키를 입력합니다. 전송할 내용을 확인하고 동의하면 해석을 요청합니다. AI가 제안한 내용도 코드북 근거와 함께 검토한 뒤 적용할 수 있습니다. API 이용료는 제공업체의 요금에 따릅니다.
+Open **Read codebook with AI** on the review tab. Select OpenAI, Anthropic or Google Gemini and enter your API key. Expand **Review what will be sent** and check the request before giving consent. Provider fees may apply.
 
-외부 AI에는 변수명, 자료형, 변수 설명과 코드북 발췌문이 전송됩니다. 응답자별 원자료 행은 전송하지 않으며, 앱은 API 키를 파일로 저장하지 않습니다.
+The request includes variable names, data types, descriptions, codebook entries and excerpts. Respondent rows stay on your computer. CodebookR does not save API keys to project files or exports. Check suggestions against the original text before applying them. CodebookR never executes AI-generated code.
 
-## 개발과 검증
+## License
 
-저장소를 내려받은 뒤 패키지 폴더에서 다음을 실행하면 수정한 소스로 앱을 열 수 있습니다.
-
-```r
-install.packages("pkgload")
-pkgload::load_all(".")
-codebookr::run_app()
-```
-
-전체 자동 테스트는 같은 폴더에서 실행합니다.
-
-```r
-install.packages(c("testthat", "ellmer"))  # 테스트에 필요한 패키지
-testthat::test_local(".")
-```
-
-소스 패키지를 만들고 검사하려면 터미널에서 다음을 실행하세요.
-
-```sh
-R CMD build .
-R CMD check --no-manual codebookr_0.2.1.tar.gz
-```
-
-화면 구성은 `R/app_ui.R`, 입력 항목은 `R/ui_controls.R`, 스타일은 `inst/www/codebookr.css`에 있습니다. 공개 함수는 `run_app()` 하나이며, 내부 처리 함수의 인터페이스는 아직 안정적인 공개 API가 아닙니다.
-
-## 라이선스
-
-MIT License. 자세한 내용은 [LICENSE.md](LICENSE.md)를 참고하세요.
+[MIT License](LICENSE.md)

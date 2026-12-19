@@ -25,26 +25,26 @@ encode_parameters <- function(x) {
 rule_parameters <- function(rule) {
   rule <- normalize_rules(rule)
   if (length(rule$schema_version) != 1L || is.na(rule$schema_version) ||
-      !rule$schema_version %in% c(1L, 2L)) stop("\uc9c0\uc6d0\ud558\uc9c0 \uc54a\ub294 \uc791\uc5c5 \ud615\uc2dd\uc785\ub2c8\ub2e4.", call. = FALSE)
+      !rule$schema_version %in% c(1L, 2L)) stop("Unsupported step format.", call. = FALSE)
   if (!rule$operation[[1]] %in% c(research_operations, "factor")) return(list())
   if (rule$operation[[1]] == "factor" && rule$schema_version == 1L) return(list())
-  if (rule$schema_version != 2L) stop("\uc0c8 \uc791\uc5c5\uc758 \uc124\uc815 \ud615\uc2dd\uc774 \ub9de\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+  if (rule$schema_version != 2L) stop("Invalid settings format for this step.", call. = FALSE)
   p <- tryCatch(jsonlite::fromJSON(rule$parameters[[1]], simplifyVector = TRUE), error = function(e) NULL)
-  if (!is.list(p)) stop("\uc791\uc5c5 \uc124\uc815\uc744 \uc77d\uc744 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+  if (!is.list(p)) stop("Could not read the step settings.", call. = FALSE)
   p
 }
 
 new_research_rule <- function(operation, parameters, reason, id = 1L) {
-  target <- if (operation %in% c("long", "wide")) "\uc790\ub8cc \uc804\uccb4" else parameters$output
+  target <- if (operation %in% c("long", "wide")) "Entire dataset" else parameters$output
   data.frame(id = as.integer(id), variable = target, operation = operation, values = "",
-    minimum = NA_real_, maximum = NA_real_, reason = reason, evidence = "\uc5f0\uad6c\uc790 \uc9c0\uc815",
+    minimum = NA_real_, maximum = NA_real_, reason = reason, evidence = "Entered manually",
     confidence = "manual", source = "manual", schema_version = 2L,
     parameters = encode_parameters(parameters), stringsAsFactors = FALSE)
 }
 
 require_text <- function(x, label) {
   if (length(x) != 1L || !is.character(x) || is.na(x) || !nzchar(trimws(x)) || grepl("[\r\n\t]", x)) {
-    stop(paste0(label, "\uc744(\ub97c) \uc785\ub825\ud574 \uc8fc\uc138\uc694."), call. = FALSE)
+    stop(paste0(label, " is required."), call. = FALSE)
   }
   x
 }
@@ -52,68 +52,68 @@ require_columns <- function(data, columns, label, empty = FALSE) {
   if (is.null(columns)) columns <- character()
   if (!is.character(columns) || anyNA(columns) || anyDuplicated(columns) ||
       (!empty && !length(columns)) || any(!columns %in% names(data))) {
-    stop(paste0(label, ": \uc55e\uc120 \uc791\uc5c5 \uacb0\uacfc\uc5d0 \uc788\ub294 \ubcc0\uc218\ub97c \uc120\ud0dd\ud574 \uc8fc\uc138\uc694."), call. = FALSE)
+    stop(paste0(label, " must refer to columns available after earlier steps."), call. = FALSE)
   }
   columns
 }
 new_column <- function(data, name) {
-  require_text(name, "\uc0c8 \ubcc0\uc218 \uc774\ub984")
-  if (name %in% names(data)) stop(paste0("\uc774\ubbf8 \uc788\ub294 \ubcc0\uc218 \uc774\ub984\uc785\ub2c8\ub2e4: ", name), call. = FALSE)
+  require_text(name, "New variable name")
+  if (name %in% names(data)) stop(paste0("Variable name already in use: ", name), call. = FALSE)
 }
 plain_numeric <- function(x, name) {
   if (!is.numeric(x) || is.complex(x) || inherits(x, c("Date", "POSIXt", "difftime"))) {
-    stop(paste0(name, ": \uc22b\uc790 \ubcc0\uc218\uac00 \ud544\uc694\ud569\ub2c8\ub2e4."), call. = FALSE)
+    stop(paste0(name, " must be numeric."), call. = FALSE)
   }
   values <- as.numeric(x)
   values[is.na(x)] <- NA_real_ # Includes labelled SPSS user missings.
-  if (any(!is.na(values) & !is.finite(values))) stop(paste0(name, ": \ubb34\ud55c\uac12\uc774 \uc788\uc2b5\ub2c8\ub2e4."), call. = FALSE)
+  if (any(!is.na(values) & !is.finite(values))) stop(paste0(name, " contains infinite values."), call. = FALSE)
   values
 }
 check_keys <- function(data, columns, unique = FALSE) {
-  require_columns(data, columns, "\uc2dd\ubcc4 \ubcc0\uc218")
+  require_columns(data, columns, "ID variables")
   if (any(vapply(data[columns], function(x) any(is.na(x)) || any(trimws(as.character(x)) == "", na.rm = TRUE), logical(1)))) {
-    stop("\uc2dd\ubcc4 \ubcc0\uc218\ub098 \uc2dc\uc810\uc5d0 \uacb0\uce21\uac12 \ub610\ub294 \ube48 \uac12\uc774 \uc788\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+    stop("ID or time variables contain missing or blank values.", call. = FALSE)
   }
-  if (unique && anyDuplicated(data[columns])) stop("\uc2dd\ubcc4 \ubcc0\uc218\uc640 \uc2dc\uc810\uc758 \uc870\ud569\uc774 \uc911\ubcf5\ub429\ub2c8\ub2e4. \uc911\ubcf5\uc744 \uba3c\uc800 \ud655\uc778\ud574 \uc8fc\uc138\uc694. \uc790\ub3d9\uc73c\ub85c \ud569\uce58\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+  if (unique && anyDuplicated(data[columns])) stop("Duplicate ID or ID and time combinations. Resolve duplicates before reshaping. Rows will not be merged automatically.", call. = FALSE)
 }
 
 check_reshape_size <- function(rows, columns) {
   if (as.double(rows) * as.double(columns) > 5e6) {
-    stop("\ubcc0\ud658 \uacb0\uacfc\uac00 500\ub9cc \uc140\uc744 \ub118\uc2b5\ub2c8\ub2e4. \uc120\ud0dd\ud55c \uc2dc\uc810\uacfc \ubcc0\uc218\ub97c \uc904\uc5ec \uc8fc\uc138\uc694.", call. = FALSE)
+    stop("The reshaped dataset would exceed 5 million cells. Select fewer time points or variables.", call. = FALSE)
   }
 }
 
 long_mapping <- function(data, p) {
-  columns <- require_columns(data, p$columns, "\ubc18\ubcf5 \uce21\uc815 \ubcc0\uc218")
-  require_text(p$time, "\uc2dc\uc810 \ubcc0\uc218 \uc774\ub984")
+  columns <- require_columns(data, p$columns, "Repeated measures")
+  require_text(p$time, "Time variable name")
   if (identical(p$layout, "single")) {
-    require_text(p$value, "\uce21\uc815\uac12 \ubcc0\uc218 \uc774\ub984")
+    require_text(p$value, "Measure name")
     times <- columns
     if (!is.null(p$prefix) && nzchar(p$prefix)) {
-      if (any(!startsWith(columns, p$prefix))) stop("\uc120\ud0dd\ud55c \ubcc0\uc218 \uc774\ub984\uc774 \ubaa8\ub450 \uc9c0\uc815\ud55c \uc811\ub450\uc5b4\ub85c \uc2dc\uc791\ud574\uc57c \ud569\ub2c8\ub2e4.", call. = FALSE)
+      if (any(!startsWith(columns, p$prefix))) stop("All selected variable names must start with the given prefix.", call. = FALSE)
       times <- substring(columns, nchar(p$prefix) + 1L)
     }
     measures <- rep(p$value, length(columns))
   } else if (identical(p$layout, "multiple")) {
-    require_text(p$separator, "\uc774\ub984 \uad6c\ubd84\uc790")
+    require_text(p$separator, "Name separator")
     pieces <- strsplit(columns, p$separator, fixed = TRUE)
-    if (any(lengths(pieces) < 2L)) stop("\ubcc0\uc218 \uc774\ub984\uc744 \uce21\uc815\uac12\uacfc \uc2dc\uc810\uc73c\ub85c \ub098\ub20c \uc218 \uc5c6\uc2b5\ub2c8\ub2e4. \uad6c\ubd84\uc790\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (any(lengths(pieces) < 2L)) stop("Could not split variable names into measures and time points. Check the separator.", call. = FALSE)
     times <- vapply(pieces, tail, character(1), n = 1L)
     measures <- vapply(pieces, function(x) paste(head(x, -1L), collapse = p$separator), character(1))
-  } else stop("long \ubcc0\ud658\uc758 \uc774\ub984 \uc77d\uae30 \ubc29\uc2dd\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
-  if (any(!nzchar(times)) || any(!nzchar(measures))) stop("\uce21\uc815\uac12 \uc774\ub984\uc774\ub098 \uc2dc\uc810 \uc774\ub984\uc774 \ube44\uc5b4 \uc788\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+  } else stop("Choose how to split column names for long format.", call. = FALSE)
+  if (any(!nzchar(times)) || any(!nzchar(measures))) stop("A measure name or time point is blank.", call. = FALSE)
   mapping <- data.frame(.name = columns, .value = measures, stringsAsFactors = FALSE)
   mapping[[p$time]] <- times
-  if (anyDuplicated(mapping[c(".value", p$time)])) stop("\uac19\uc740 \uce21\uc815\uac12\uacfc \uc2dc\uc810\uc73c\ub85c \uc5f0\uacb0\ub418\ub294 \ubcc0\uc218\uac00 \ub458 \uc774\uc0c1\uc785\ub2c8\ub2e4.", call. = FALSE)
+  if (anyDuplicated(mapping[c(".value", p$time)])) stop("Multiple variables map to the same measure and time point.", call. = FALSE)
   reserved <- setdiff(names(data), columns)
   if (p$time %in% c(".name", ".value") || p$time %in% c(reserved, measures) || any(measures %in% reserved)) {
-    stop("\ubcc0\ud658 \ud6c4 \ubcc0\uc218 \uc774\ub984\uc774 \uae30\uc874 \ubcc0\uc218 \ub610\ub294 \uc2dc\uc810 \ubcc0\uc218\uc640 \uacb9\uce69\ub2c8\ub2e4.", call. = FALSE)
+    stop("A reshaped variable name conflicts with an existing variable or the time variable.", call. = FALSE)
   }
   # Combining differently labelled waves would silently change the interpretation.
   for (measure in unique(measures)) {
     attrs <- lapply(data[columns[measures == measure]], function(x) attributes(x)[c("labels", "na_values", "na_range", "label")])
     if (length(attrs) > 1L && !all(vapply(attrs, identical, logical(1), attrs[[1]]))) {
-      stop(paste0(measure, ": \uc2dc\uc810\ubcc4 \uac12 \ub77c\ubca8\uc774\ub098 \uacb0\uce21 \uc815\uc758\uac00 \ub2e4\ub985\ub2c8\ub2e4. \uba3c\uc800 \uc77c\uce58\uc2dc\ucf1c \uc8fc\uc138\uc694."), call. = FALSE)
+      stop(paste0(measure, " has different value labels or missing value definitions across time points. Align them first."), call. = FALSE)
     }
   }
   mapping
@@ -123,58 +123,58 @@ check_research_rule <- function(rule, data) {
   p <- rule_parameters(rule); op <- rule$operation[[1]]
   if (op %in% c("composite", "center", "standardize", "binning")) {
     new_column(data, p$output)
-    if (!identical(rule$variable[[1]], p$output)) stop("\uc791\uc5c5\uc758 \ucd9c\ub825 \ubcc0\uc218\uc640 \uc124\uc815\uc774 \uc77c\uce58\ud558\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+    if (!identical(rule$variable[[1]], p$output)) stop("The output variable does not match the step settings.", call. = FALSE)
   }
   if (op == "binning") {
-    require_text(p$input, "\uc218\uce58\ud615 \ubcc0\uc218"); require_columns(data, p$input, "\uc218\uce58\ud615 \ubcc0\uc218")
+    require_text(p$input, "Numeric variable"); require_columns(data, p$input, "Numeric variable")
     binning_result(data[[p$input]], p)
   } else if (op == "labels") {
-    require_text(p$input, "\ubcc0\uc218"); require_columns(data, p$input, "\ubcc0\uc218")
-    if (!identical(rule$variable[[1]], p$input) || !identical(p$output, p$input)) stop("\ub77c\ubca8\uc758 \ub300\uc0c1 \ubcc0\uc218\uac00 \ub2e4\ub985\ub2c8\ub2e4.", call. = FALSE)
+    require_text(p$input, "Variable"); require_columns(data, p$input, "Variable")
+    if (!identical(rule$variable[[1]], p$input) || !identical(p$output, p$input)) stop("The target variable for these labels does not match.", call. = FALSE)
     x <- data[[p$input]]
-    if (!(is.numeric(x) || is.character(x)) || is.complex(x) || inherits(x, c("Date", "POSIXt", "difftime"))) stop("\uc22b\uc790 \ub610\ub294 \ubb38\uc790 \ubcc0\uc218\uc5d0 \ub77c\ubca8\uc744 \uc801\uc6a9\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.", call. = FALSE)
-    if (length(p$codes) != length(p$labels) || anyNA(p$codes) || anyNA(p$labels) || any(!nzchar(p$labels)) || length(p$codes) > 5000L) stop("\uac12 \ub77c\ubca8 \uc815\uc758\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (!(is.numeric(x) || is.character(x)) || is.complex(x) || inherits(x, c("Date", "POSIXt", "difftime"))) stop("Labels require a numeric or text variable.", call. = FALSE)
+    if (length(p$codes) != length(p$labels) || anyNA(p$codes) || anyNA(p$labels) || any(!nzchar(p$labels)) || length(p$codes) > 5000L) stop("Check the value label definitions.", call. = FALSE)
     codes <- if (is.numeric(x)) suppressWarnings(as.numeric(p$codes)) else as.character(p$codes)
-    if (anyNA(codes) || anyDuplicated(codes) || (is.numeric(codes) && any(!is.finite(codes)))) stop("\ub77c\ubca8 \ucf54\ub4dc\uac00 \uc911\ubcf5\ub418\uac70\ub098 \ubcc0\uc218\uc758 \uc790\ub8cc\ud615\uacfc \ub9de\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.", call. = FALSE)
-    if (length(p$label) != 1L || is.na(p$label)) stop("\ubcc0\uc218 \uc124\uba85\uc744 \ud655\uc778\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (anyNA(codes) || anyDuplicated(codes) || (is.numeric(codes) && any(!is.finite(codes)))) stop("Label codes are duplicated or incompatible with the variable type.", call. = FALSE)
+    if (length(p$label) != 1L || is.na(p$label)) stop("Check the variable description.", call. = FALSE)
   } else if (op == "composite") {
-    cols <- require_columns(data, p$inputs, "\ud569\uce60 \ubb38\ud56d")
-    if (!p$method %in% c("mean", "sum")) stop("\ud569\uacc4 \ub610\ub294 \ud3c9\uade0\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    cols <- require_columns(data, p$inputs, "Items to combine")
+    if (!p$method %in% c("mean", "sum")) stop("Choose sum or mean.", call. = FALSE)
     if (length(p$min_valid) != 1L || !is.numeric(p$min_valid) || !is.finite(p$min_valid) ||
         p$min_valid != floor(p$min_valid) || p$min_valid < 1L || p$min_valid > length(cols)) {
-      stop("\ucd5c\uc18c \uc751\ub2f5 \uc218\ub294 1 \uc774\uc0c1, \uc120\ud0dd\ud55c \ubb38\ud56d \uc218 \uc774\ud558\uc5ec\uc57c \ud569\ub2c8\ub2e4.", call. = FALSE)
+      stop("The minimum number of responses must be between 1 and the number of selected items.", call. = FALSE)
     }
     invisible(lapply(cols, function(nm) plain_numeric(data[[nm]], nm)))
   } else if (op %in% c("center", "standardize")) {
-    require_columns(data, p$input, "\uacc4\uc0b0\ud560 \ubcc0\uc218"); require_text(p$input, "\uacc4\uc0b0\ud560 \ubcc0\uc218")
+    require_columns(data, p$input, "Input variable"); require_text(p$input, "Input variable")
     plain_numeric(data[[p$input]], p$input)
-    if (!p$scope %in% c("all", "group", "person")) stop("\uacc4\uc0b0 \uae30\uc900\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (!p$scope %in% c("all", "group", "person")) stop("Choose the scope of the calculation.", call. = FALSE)
     if (p$scope != "all") check_keys(data, p$groups)
-    if (p$scope == "all" && length(p$groups)) stop("\uc804\uccb4 \uc790\ub8cc \uae30\uc900\uc5d0\ub294 \ubb36\uc74c \ubcc0\uc218\ub97c \uc9c0\uc815\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.", call. = FALSE)
-    if (!p$reference %in% c("all", "subset", "fixed")) stop("\uae30\uc900\uac12 \uacc4\uc0b0 \ubc29\uc2dd\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (p$scope == "all" && length(p$groups)) stop("Remove grouping variables to calculate across the full dataset.", call. = FALSE)
+    if (!p$reference %in% c("all", "subset", "fixed")) stop("Choose how to obtain the reference values.", call. = FALSE)
     if (p$reference == "subset") {
-      require_text(p$reference_column, "\uae30\uc900 \uc790\ub8cc\ub97c \uace0\ub97c \ubcc0\uc218")
-      require_columns(data, p$reference_column, "\uae30\uc900 \uc790\ub8cc\ub97c \uace0\ub97c \ubcc0\uc218")
-      if (!length(p$reference_values) || anyNA(p$reference_values)) stop("\uae30\uc900 \uc790\ub8cc\uc5d0 \ud3ec\ud568\ud560 \uac12\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+      require_text(p$reference_column, "Variable for selecting reference rows")
+      require_columns(data, p$reference_column, "Variable for selecting reference rows")
+      if (!length(p$reference_values) || anyNA(p$reference_values)) stop("Select values to include in the reference subset.", call. = FALSE)
     }
     if (p$reference == "fixed") {
-      if (p$scope != "all") stop("\uae30\uc900\uac12 \uc9c1\uc811 \uc785\ub825\uc740 \uc804\uccb4 \uc790\ub8cc\uc5d0 \uac19\uc740 \uac12\uc744 \uc801\uc6a9\ud560 \ub54c \uc0ac\uc6a9\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.", call. = FALSE)
-      if (length(p$center) != 1L || !is.numeric(p$center) || !is.finite(p$center)) stop("\uc720\ud6a8\ud55c \uc911\uc2ec\uac12\uc744 \uc785\ub825\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
-      if (op == "standardize" && (length(p$scale) != 1L || !is.numeric(p$scale) || !is.finite(p$scale) || p$scale <= 0)) stop("\ud45c\uc900\ud3b8\ucc28\ub294 0\ubcf4\ub2e4 \ucee4\uc57c \ud569\ub2c8\ub2e4.", call. = FALSE)
+      if (p$scope != "all") stop("Manually entered reference values must apply to the entire dataset.", call. = FALSE)
+      if (length(p$center) != 1L || !is.numeric(p$center) || !is.finite(p$center)) stop("Enter a valid center value.", call. = FALSE)
+      if (op == "standardize" && (length(p$scale) != 1L || !is.numeric(p$scale) || !is.finite(p$scale) || p$scale <= 0)) stop("The standard deviation must be greater than zero.", call. = FALSE)
     }
   } else if (op == "long") {
     check_keys(data, p$ids, unique = TRUE)
-    if (length(intersect(p$ids, p$columns))) stop("\uc2dd\ubcc4 \ubcc0\uc218\ub294 \ubc18\ubcf5 \uce21\uc815 \ubcc0\uc218\ub85c \uc120\ud0dd\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.", call. = FALSE)
-    if (!is.logical(p$drop_na) || length(p$drop_na) != 1L || is.na(p$drop_na)) stop("\uacb0\uce21 \uc2dc\uc810 \ucc98\ub9ac \ubc29\uc2dd\uc744 \uc120\ud0dd\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (length(intersect(p$ids, p$columns))) stop("An ID variable cannot also be a repeated measure.", call. = FALSE)
+    if (!is.logical(p$drop_na) || length(p$drop_na) != 1L || is.na(p$drop_na)) stop("Choose how to handle time points with missing values.", call. = FALSE)
     long_mapping(data, p)
   } else if (op == "wide") {
-    require_text(p$time, "\uc2dc\uc810 \ubcc0\uc218"); require_text(p$separator, "\uc774\ub984 \uad6c\ubd84\uc790")
-    require_columns(data, p$values, "\ud3bc\uce60 \uce21\uc815\uac12")
-    if (anyDuplicated(c(p$ids, p$time, p$values))) stop("\uc2dd\ubcc4 \ubcc0\uc218, \uc2dc\uc810, \uce21\uc815\uac12\uc740 \uc11c\ub85c \ub2e4\ub978 \ubcc0\uc218\ub97c \uace8\ub77c \uc8fc\uc138\uc694.", call. = FALSE)
+    require_text(p$time, "Time variable"); require_text(p$separator, "Name separator")
+    require_columns(data, p$values, "Measures to spread across columns")
+    if (anyDuplicated(c(p$ids, p$time, p$values))) stop("Choose distinct variables for IDs, time and measures.", call. = FALSE)
     check_keys(data, c(p$ids, p$time), unique = TRUE)
-    require_columns(data, p$ids, "\uc2dd\ubcc4 \ubcc0\uc218")
+    require_columns(data, p$ids, "ID variables")
   }
-  if (!nrow(data)) stop("\uacc4\uc0b0\ud560 \ud589\uc774 \uc5c6\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+  if (!nrow(data)) stop("No rows to process.", call. = FALSE)
   invisible(TRUE)
 }
 
@@ -200,17 +200,17 @@ apply_research_rule <- function(data, rule) {
     }
     out[[p$input]] <- x; affected <- length(x)
     details <- list(codes = p$codes, labels = p$labels, label = p$label)
-    note <- sprintf("\uac12\uc740 \uc720\uc9c0\ud558\uace0 \ubcc0\uc218 \uc124\uba85\uacfc \uac12 \ub77c\ubca8 %d\uac1c\ub97c \uc801\uc6a9\ud569\ub2c8\ub2e4.", length(labels))
+    note <- sprintf("Kept the original values and applied the variable description and value labels (%d).", length(labels))
   } else if (op == "composite") {
     m <- do.call(cbind, lapply(p$inputs, function(nm) plain_numeric(data[[nm]], nm)))
     valid <- rowSums(!is.na(m)); y <- rowSums(m, na.rm = TRUE)
     if (p$method == "mean") y <- y / pmax(valid, 1L)
     y[valid < p$min_valid] <- NA_real_
-    if (any(!is.na(y) & !is.finite(y))) stop("\uacc4\uc0b0 \uacb0\uacfc\uac00 \ub108\ubb34 \ud07d\ub2c8\ub2e4. \uc785\ub825\uac12\uc744 \ud655\uc778\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (any(!is.na(y) & !is.finite(y))) stop("The calculation overflowed. Check the input values.", call. = FALSE)
     out[[p$output]] <- y
     details <- list(valid_item_counts = as.data.frame(table(valid)), min_valid = p$min_valid,
       scored = sum(!is.na(y)), unscored = sum(is.na(y)))
-    note <- sprintf("%d\ubb38\ud56d \uc911 %d\uac1c \uc774\uc0c1 \uc751\ub2f5: %d\ud589 \uacc4\uc0b0, %d\ud589 \uacb0\uce21", length(p$inputs), p$min_valid, sum(!is.na(y)), sum(is.na(y)))
+    note <- sprintf("Combined %d items with a minimum of %d responses. Scored %d rows and left %d missing.", length(p$inputs), p$min_valid, sum(!is.na(y)), sum(is.na(y)))
     affected <- sum(!is.na(y)); after <- sum(is.na(y))
   } else if (op %in% c("center", "standardize")) {
     x <- plain_numeric(data[[p$input]], p$input); before <- sum(is.na(x))
@@ -222,25 +222,25 @@ apply_research_rule <- function(data, rule) {
       g <- grouping[[rows[[1]]]]
       ref <- rows[reference[rows] & !is.na(x[rows])]
       if (p$reference == "fixed") { center <- p$center; scale <- if (op == "standardize") p$scale else 1 } else {
-        if (!length(ref)) stop(sprintf("\ubb36\uc74c %d\uc5d0 \uae30\uc900\uac12\uc744 \uacc4\uc0b0\ud560 \uc720\ud6a8 \uc751\ub2f5\uc774 \uc5c6\uc2b5\ub2c8\ub2e4.", g), call. = FALSE)
+        if (!length(ref)) stop(sprintf("Group %d has no valid responses for the reference calculation.", g), call. = FALSE)
         center <- mean(x[ref]); scale <- if (op == "standardize") stats::sd(x[ref]) else 1
-        if (!is.finite(center) || !is.finite(scale) || scale <= 0) stop(sprintf("\ubb36\uc74c %d\uc758 \ud45c\uc900\ud3b8\ucc28\ub97c \uacc4\uc0b0\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4. \uc720\ud6a8 \uc751\ub2f5 2\uac1c \uc774\uc0c1\uacfc \uc11c\ub85c \ub2e4\ub978 \uac12\uc774 \ud544\uc694\ud569\ub2c8\ub2e4.", g), call. = FALSE)
+        if (!is.finite(center) || !is.finite(scale) || scale <= 0) stop(sprintf("Cannot compute a standard deviation for group %d. At least two valid responses with distinct values are required.", g), call. = FALSE)
       }
       y[rows] <- (x[rows] - center) / scale
-      group <- if (p$scope == "all") data.frame(group = "\uc804\uccb4") else data[rows[[1]], p$groups, drop = FALSE]
-      names(group) <- paste0("\uae30\uc900_", names(group))
+      group <- if (p$scope == "all") data.frame(group = "All rows") else data[rows[[1]], p$groups, drop = FALSE]
+      names(group) <- paste0("reference_", names(group))
       group$reference_n <- if (p$reference == "fixed") NA_integer_ else length(ref)
       group$center <- center; group$scale <- scale; stats[[length(stats) + 1L]] <- group
     }
-    if (any(!is.na(y) & !is.finite(y))) stop("\uacc4\uc0b0 \uacb0\uacfc\uac00 \ub108\ubb34 \ud07d\ub2c8\ub2e4. \uae30\uc900\uac12\uc744 \ud655\uc778\ud574 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (any(!is.na(y) & !is.finite(y))) stop("The calculation overflowed. Check the reference values.", call. = FALSE)
     out[[p$output]] <- y; table <- do.call(rbind, stats); rownames(table) <- NULL
     details <- list(reference = p$reference, scope = p$scope, constants = table,
       sd_definition = if (op == "standardize" && p$reference != "fixed") "sample n-1" else "specified or unused")
-    note <- paste(vapply(seq_len(min(nrow(table), 6L)), function(i) sprintf("%s: n=%s, \uc911\uc2ec=%g%s",
+    note <- paste(vapply(seq_len(min(nrow(table), 6L)), function(i) sprintf("%s (n=%s, center=%g%s)",
       paste(as.character(table[i, seq_len(ncol(table) - 3L), drop = TRUE]), collapse = "/"),
-      ifelse(is.na(table$reference_n[[i]]), "\uc9c1\uc811 \uc785\ub825", table$reference_n[[i]]), table$center[[i]],
-      if (op == "standardize") sprintf(", \ud45c\uc900\ud3b8\ucc28=%g", table$scale[[i]]) else ""), character(1)), collapse = "; ")
-    if (nrow(table) > 6L) note <- paste0(note, "; \ub098\uba38\uc9c0 \uae30\uc900\uac12\uc740 \ub2e4\uc6b4\ub85c\ub4dc\ud55c \uc801\uc6a9 \uae30\ub85d\uc5d0\uc11c \ud655\uc778\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4.")
+      ifelse(is.na(table$reference_n[[i]]), "entered manually", table$reference_n[[i]]), table$center[[i]],
+      if (op == "standardize") sprintf(", SD=%g", table$scale[[i]]) else ""), character(1)), collapse = "; ")
+    if (nrow(table) > 6L) note <- paste0(note, ". See the downloaded change log for the remaining reference values.")
     affected <- sum(!is.na(y)); after <- sum(is.na(y))
   } else if (op == "long") {
     mapping <- long_mapping(data, p)
@@ -251,23 +251,23 @@ apply_research_rule <- function(data, rule) {
     before <- sum(vapply(data[p$columns], function(x) sum(is.na(x)), integer(1)))
     after <- sum(vapply(out[unique(mapping$.value)], function(x) sum(is.na(x)), integer(1)))
     details <- list(mapping = mapping, ids = p$ids, dropped_rows = nrow(data) * length(unique(mapping[[p$time]])) - nrow(out))
-    note <- paste0(nrow(data), "\ud589 \u2192 ", nrow(out), "\ud589. ", paste(p$ids, collapse = ", "), "\uc640 ", p$time, " \uc870\ud569 \ud655\uc778. ",
-      if (p$drop_na) paste0("\ubaa8\ub4e0 \uce21\uc815\uac12\uc774 \uacb0\uce21\uc778 \uc2dc\uc810 ", details$dropped_rows, "\ud589 \uc81c\uc678.") else "\uacb0\uce21 \uc2dc\uc810 \uc720\uc9c0.",
-      " \uc5f0\uacb0: ", paste(head(paste0(mapping$.name, " \u2192 ", mapping$.value, " [", mapping[[p$time]], "]"), 8L), collapse = "; "))
+    note <- paste0(nrow(data), " rows to ", nrow(out), " rows. Checked ", paste(p$ids, collapse = ", "), " and ", p$time, " combinations. ",
+      if (p$drop_na) paste0("Dropped ", details$dropped_rows, " rows where all measures were missing.") else "Kept time points with missing measurements.",
+      " Column mapping: ", paste(head(paste0(mapping$.name, " \u2192 ", mapping$.value, " [", mapping[[p$time]], "]"), 8L), collapse = "; "))
     affected <- nrow(out)
   } else {
     ids <- p$ids; time <- p$time; values <- p$values
     groups <- as.integer(vctrs::vec_group_id(data[ids]))
     extra <- setdiff(names(data), c(ids, time, values))
     for (nm in extra) {
-      if (nrow(unique(data[c(ids, nm)])) > length(unique(groups))) stop(paste0(nm, ": \uac19\uc740 \ub300\uc0c1 \uc548\uc5d0\uc11c \uac12\uc774 \ub2e4\ub985\ub2c8\ub2e4. \ud3bc\uce60 \uce21\uc815\uac12\uc5d0 \ud3ec\ud568\ud558\uac70\ub098 \uc2dd\ubcc4 \ubcc0\uc218\ub97c \ud655\uc778\ud574 \uc8fc\uc138\uc694."), call. = FALSE)
+      if (nrow(unique(data[c(ids, nm)])) > length(unique(groups))) stop(paste0(nm, " varies within an ID. Include it as a measure or check the ID variables."), call. = FALSE)
     }
     times <- unique(data[[time]])
     check_reshape_size(length(unique(groups)), length(ids) + length(extra) + as.double(length(values)) * length(times))
     mapping <- data.frame(.name = unlist(lapply(values, function(v) paste0(v, p$separator, as.character(times)))),
       .value = rep(values, each = length(times)), stringsAsFactors = FALSE)
     mapping[[time]] <- rep(times, times = length(values))
-    if (anyDuplicated(mapping$.name) || any(mapping$.name %in% c(ids, extra))) stop("\ud3bc\uce5c \ubcc0\uc218 \uc774\ub984\uc774 \uc911\ubcf5\ub418\uac70\ub098 \uae30\uc874 \ubcc0\uc218\uc640 \uacb9\uce69\ub2c8\ub2e4. \uc774\ub984 \uad6c\ubd84\uc790\ub098 \uc2dc\uc810 \uac12\uc744 \ubc14\uafd4 \uc8fc\uc138\uc694.", call. = FALSE)
+    if (anyDuplicated(mapping$.name) || any(mapping$.name %in% c(ids, extra))) stop("New column names are duplicated or conflict with existing columns. Change the separator or time values.", call. = FALSE)
     out <- as.data.frame(tidyr::pivot_wider_spec(data[c(ids, time, values)], mapping,
       id_cols = tidyselect::all_of(ids), names_repair = "check_unique"))
     if (length(extra)) {
@@ -279,7 +279,7 @@ apply_research_rule <- function(data, rule) {
     after <- sum(vapply(out[mapping$.name], function(x) sum(is.na(x)), integer(1)))
     details <- list(mapping = mapping, ids = ids, preserved_columns = extra,
       absent_combinations = nrow(out) * length(times) - nrow(data))
-    note <- sprintf("%d\ud589 \u2192 %d\ud589. \uc911\ubcf5 \uc870\ud569 \uc5c6\uc74c. \uc5c6\ub294 \uc2dc\uc810 \uc870\ud569 %d\uac1c\ub294 \uacb0\uce21\uc73c\ub85c \ucc44\uc6e0\uc2b5\ub2c8\ub2e4.", nrow(data), nrow(out), details$absent_combinations)
+    note <- sprintf("Reshaped %d rows into %d rows with unique ID and time combinations. Filled %d absent combinations with missing values.", nrow(data), nrow(out), details$absent_combinations)
     affected <- nrow(out)
   }
   list(data = out, n_affected = affected, missing_before = before, missing_after = after,

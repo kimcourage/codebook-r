@@ -1,7 +1,7 @@
 bin_parameters <- function(...) {
   defaults <- list(input = "income", output = "income_group",
     bins = data.frame(lower = c("", "200", "400"), upper = c("200", "400", ""),
-      lower_closed = TRUE, upper_closed = FALSE, label = c("낮음", "중간", "높음")),
+      lower_closed = TRUE, upper_closed = FALSE, label = c("Low", "Medium", "High")),
     outside = "error", ordered = FALSE)
   utils::modifyList(defaults, list(...))
 }
@@ -12,8 +12,8 @@ testthat::test_that("numeric ranges create labelled factors and preserve the sou
   attr(d$income, "label") <- "Income"
   x <- apply_approved_rules(d, bin_rule())
   testthat::expect_identical(x$data$income, d$income)
-  testthat::expect_identical(as.character(x$data$income_group), c(rep("낮음", 3), rep("중간", 2), rep("높음", 2), NA_character_))
-  testthat::expect_identical(levels(x$data$income_group), c("낮음", "중간", "높음"))
+  testthat::expect_identical(as.character(x$data$income_group), c(rep("Low", 3), rep("Medium", 2), rep("High", 2), NA_character_))
+  testthat::expect_identical(levels(x$data$income_group), c("Low", "Medium", "High"))
   testthat::expect_false(is.ordered(x$data$income_group))
   testthat::expect_equal(x$audit$n_affected, 7)
   testthat::expect_equal(x$audit$missing_before, 1)
@@ -24,17 +24,17 @@ testthat::test_that("numeric ranges create labelled factors and preserve the sou
   testthat::expect_identical(preview$data, x$data)
   testthat::expect_equal(preview$report$type_after, "factor")
   testthat::expect_true(is.ordered(apply_approved_rules(d, bin_rule(bin_parameters(ordered = TRUE)))$data$income_group))
-  testthat::expect_identical(colnames(model.matrix(~ income_group, x$data)), c("(Intercept)", "income_group중간", "income_group높음"))
+  testthat::expect_identical(colnames(model.matrix(~ income_group, x$data)), c("(Intercept)", "income_groupMedium", "income_groupHigh"))
 })
 
 testthat::test_that("boundary inclusivity and uncovered values are explicit", {
   p <- bin_parameters()
   p$bins$lower_closed <- FALSE; p$bins$upper_closed <- TRUE
   d <- data.frame(income = c(199.9, 200, 200.1, 400, 400.1, NA))
-  testthat::expect_identical(as.character(apply_approved_rules(d, bin_rule(p))$data$income_group), c("낮음", "낮음", "중간", "중간", "높음", NA_character_))
+  testthat::expect_identical(as.character(apply_approved_rules(d, bin_rule(p))$data$income_group), c("Low", "Low", "Medium", "Medium", "High", NA_character_))
   p$bins$lower <- c("0", "200", "400"); p$bins$upper[3] <- "500"
   d <- data.frame(income = c(-1, 0, 200, 300, 400, 500, 501, NA))
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "구간 밖 값이 3개")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "outside the intervals \\(3\\)")
   testthat::expect_false(preview_rules(d, bin_rule(p))$ok)
   p$outside <- "na"
   x <- apply_approved_rules(d, bin_rule(p))
@@ -44,43 +44,43 @@ testthat::test_that("boundary inclusivity and uncovered values are explicit", {
   testthat::expect_equal(x$audit$missing_before, 1)
   testthat::expect_equal(x$audit$missing_after, 4)
   p <- bin_parameters(); p$bins$upper[1] <- "100"
-  testthat::expect_error(apply_approved_rules(data.frame(income = 150), bin_rule(p)), "구간 밖")
+  testthat::expect_error(apply_approved_rules(data.frame(income = 150), bin_rule(p)), "outside the intervals")
   # Unobserved, configured categories remain levels for stable analysis coding.
-  testthat::expect_identical(levels(apply_approved_rules(data.frame(income = NA_real_), bin_rule())$data$income_group), c("낮음", "중간", "높음"))
+  testthat::expect_identical(levels(apply_approved_rules(data.frame(income = NA_real_), bin_rule())$data$income_group), c("Low", "Medium", "High"))
 })
 
 testthat::test_that("overlaps, empty intervals and invalid definitions cannot silently recode", {
   d <- data.frame(income = c(10, 250, 500))
   p <- bin_parameters(); p$bins$upper_closed[1] <- TRUE
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "1번 구간과 2번 구간이 겹칩니다")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "Intervals 1 and 2 overlap")
   p <- bin_parameters(); p$bins$upper[1] <- "300"
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "겹칩니다")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "overlap")
   p <- bin_parameters(); p$bins$lower[2] <- "500"
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "시작값")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "lower bound")
   p <- bin_parameters(); p$bins$label[2] <- p$bins$label[1]
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "범주명이 중복")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "Duplicate category names")
   p <- bin_parameters(); p$bins$label[2] <- "  "
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "범주명")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "category name")
   p <- bin_parameters(); p$bins$lower[2] <- "1+2"
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "경계값은 숫자")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "numeric bound")
   p$bins$lower[2] <- "Inf"
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "경계값은 숫자")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "numeric bound")
   p <- bin_parameters(); p$bins$lower_closed <- c(1, 1, 1)
-  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "포함 여부")
-  testthat::expect_error(apply_approved_rules(d, bin_rule(bin_parameters(output = "income"))), "이미 있는")
-  testthat::expect_error(apply_approved_rules(transform(d, income = factor(income)), bin_rule()), "숫자 변수")
-  testthat::expect_error(apply_approved_rules(transform(d, income = Inf), bin_rule()), "무한값")
-  testthat::expect_error(apply_approved_rules(d, bin_rule(bin_parameters(outside = "ignore"))), "처리 방법")
-  testthat::expect_error(apply_approved_rules(d, bin_rule(bin_parameters(ordered = NA))), "순서 설정")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(p)), "include each endpoint")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(bin_parameters(output = "income"))), "already in use")
+  testthat::expect_error(apply_approved_rules(transform(d, income = factor(income)), bin_rule()), "must be numeric")
+  testthat::expect_error(apply_approved_rules(transform(d, income = Inf), bin_rule()), "infinite values")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(bin_parameters(outside = "ignore"))), "how to handle")
+  testthat::expect_error(apply_approved_rules(d, bin_rule(bin_parameters(ordered = NA))), "ordered")
 })
 
 testthat::test_that("SPSS and tagged missing values do not become ordinary categories", {
   d <- data.frame(income = haven::labelled_spss(c(100, 200, 9999, NA), na_values = 9999))
   x <- apply_approved_rules(d, bin_rule())
   testthat::expect_identical(x$data$income, d$income)
-  testthat::expect_identical(as.character(x$data$income_group), c("낮음", "중간", NA_character_, NA_character_))
+  testthat::expect_identical(as.character(x$data$income_group), c("Low", "Medium", NA_character_, NA_character_))
   d <- data.frame(income = haven::labelled(c(100, haven::tagged_na("a"))))
-  testthat::expect_identical(as.character(apply_approved_rules(d, bin_rule())$data$income_group), c("낮음", NA_character_))
+  testthat::expect_identical(as.character(apply_approved_rules(d, bin_rule())$data$income_group), c("Low", NA_character_))
 })
 
 testthat::test_that("range definitions survive project files, RDS, and standalone replay", {
@@ -113,15 +113,15 @@ testthat::test_that("binning is additional-only and editing invalidates dependen
     ui <- capture_inputs(session); load_fixture(session, f)
     testthat::expect_false("binning" %in% unname(operation_choices(FALSE)))
     session$setInputs(manual_op = "binning", add_manual = 1L)
-    testthat::expect_match(rule_feedback(), "추가 전처리")
+    testthat::expect_match(rule_feedback(), "Additional steps")
     session$setInputs(approved_rules = ui$choices("approved_rules"), run_button = 1L)
     session$setInputs(start_additional = 1L)
     testthat::expect_identical(workspace_mode(), "additional")
     testthat::expect_match(ui$last("manual_op")$options, "binning")
     session$setInputs(edit_rule = "new", manual_op = "binning", bin_variable = "income", new_variable = "income_group",
-      bin_lower_1 = "", bin_upper_1 = "200", bin_label_1 = "낮음", bin_lower_closed_1 = TRUE, bin_upper_closed_1 = FALSE,
-      bin_lower_2 = "200", bin_upper_2 = "400", bin_label_2 = "중간", bin_lower_closed_2 = TRUE, bin_upper_closed_2 = FALSE,
-      bin_lower_3 = "400", bin_upper_3 = "", bin_label_3 = "높음", bin_lower_closed_3 = TRUE, bin_upper_closed_3 = FALSE,
+      bin_lower_1 = "", bin_upper_1 = "200", bin_label_1 = "Low", bin_lower_closed_1 = TRUE, bin_upper_closed_1 = FALSE,
+      bin_lower_2 = "200", bin_upper_2 = "400", bin_label_2 = "Medium", bin_lower_closed_2 = TRUE, bin_upper_closed_2 = FALSE,
+      bin_lower_3 = "400", bin_upper_3 = "", bin_label_3 = "High", bin_lower_closed_3 = TRUE, bin_upper_closed_3 = FALSE,
       bin_outside = "error", bin_ordered = FALSE, manual_reason = "Test ranges", add_manual = 2L)
     testthat::expect_equal(nrow(rules()), 2L)
     testthat::expect_equal(nrow(bin_preview()$step$details$bins), 3L)
@@ -134,9 +134,9 @@ testthat::test_that("binning is additional-only and editing invalidates dependen
     session$setInputs(approved_rules = ui$choices("approved_rules"))
     keys <- rule_keys(); bin_key <- keys[rules()$operation == "binning"]
     session$setInputs(edit_rule = bin_key)
-    testthat::expect_identical(bin_rows_state()$label, c("낮음", "중간", "높음"))
+    testthat::expect_identical(bin_rows_state()$label, c("Low", "Medium", "High"))
     testthat::expect_identical(ui$last("bin_variable")$value, "income")
-    session$setInputs(manual_op = "binning", new_variable = "income_group", bin_label_1 = "저소득", add_manual = 4L)
+    session$setInputs(manual_op = "binning", new_variable = "income_group", bin_label_1 = "Low income", add_manual = 4L)
     testthat::expect_null(current_result())
     testthat::expect_false(bin_key %in% rule_keys())
     testthat::expect_false(keys[rules()$operation == "center"] %in% rule_keys())

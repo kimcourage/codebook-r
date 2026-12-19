@@ -30,7 +30,7 @@ testthat::test_that("reverse out-of-range values fail rather than silently chang
   rules <- data.frame(id = 1L, variable = "q", operation = "reverse",
     values = "", minimum = 1, maximum = 5, reason = "test",
     evidence = "test", confidence = "manual", source = "test")
-  testthat::expect_error(apply_approved_rules(d, rules), "벗어납니다")
+  testthat::expect_error(apply_approved_rules(d, rules), "fall outside")
 })
 
 testthat::test_that("unapproved or unknown AI operations cannot be executed", {
@@ -38,6 +38,6 @@ testthat::test_that("unapproved or unknown AI operations cannot be executed", {
   r <- data.frame(id = 1L, variable = "q", operation = "execute_r",
     values = "system('bad')", minimum = NA_real_, maximum = NA_real_,
     reason = "", evidence = "", confidence = "", source = "AI")
-  testthat::expect_error(apply_approved_rules(d, r), "허용되지 않은")
+  testthat::expect_error(apply_approved_rules(d, r), "Unsupported preprocessing")
   testthat::expect_equal(nrow(append_rule_candidates(empty_rules(), r, d)), 0L)
 })

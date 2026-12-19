@@ -27,9 +27,9 @@ initial_mapping <- function(data, records, previous = NULL) {
       all(ordered$variable[anchors] == positioned[anchors])
   }
   wording <- function(x) {
-    x <- gsub("보유유무|보유여부|여부", "유무", key(x))
-    x <- gsub("시도행정구역", "행정구역시도", x, fixed = TRUE)
-    sub("^자동차주차장소", "주차장소", x)
+    x <- gsub("\ubcf4\uc720\uc720\ubb34|\ubcf4\uc720\uc5ec\ubd80|\uc5ec\ubd80", "\uc720\ubb34", key(x))
+    x <- gsub("\uc2dc\ub3c4\ud589\uc815\uad6c\uc5ed", "\ud589\uc815\uad6c\uc5ed\uc2dc\ub3c4", x, fixed = TRUE)
+    sub("^\uc790\ub3d9\ucc28\uc8fc\ucc28\uc7a5\uc18c", "\uc8fc\ucc28\uc7a5\uc18c", x)
   }
   for (i in which(!nzchar(out$data_variable))) {
     v <- vars[[i]]
@@ -106,7 +106,9 @@ canonical_codebook_codes <- function(records, data) {
 native_nonresponse <- function(x) {
   labels <- factor_value_labels(x)
   if (!length(labels)) return(NULL)
-  keep <- !is.na(labels) & names(labels) %in% c("모르겠음", "모르겠다", "응답거부", "응답 거부", "무응답")
+  keep <- !is.na(labels) & tolower(trimws(names(labels))) %in% c(
+    "don't know", "do not know", "refused", "no response",
+    "\ubaa8\ub974\uaca0\uc74c", "\ubaa8\ub974\uaca0\ub2e4", "\uc751\ub2f5\uac70\ubd80", "\uc751\ub2f5 \uac70\ubd80", "\ubb34\uc751\ub2f5")
   values <- labels[keep]
   if (!length(values)) return(NULL)
   values[as.character(unname(values)) %in% raw_codes(unique(x))]
@@ -117,7 +119,7 @@ native_missing_rows <- function(records, data) {
     values <- native_nonresponse(data[[v]])
     if (!length(values)) return(NULL)
     data.frame(variable = v, label = "", value_code = as.character(unname(values)),
-      value_label = names(values), note = "", source_file = "원자료 값 라벨", source_loc = v)
+      value_label = names(values), note = "", source_file = "Source value labels", source_loc = v)
   })
   found <- do.call(rbind, rows)
   if (is.null(found)) return(records)
@@ -138,8 +140,11 @@ raw_label_conflict <- function(x, codes) {
 }
 
 binary_responses <- function(labels) {
-  labels <- sub("^아니오[[:space:]]*[(]해당[[:space:]]*없음[)]$", "아니오", labels)
-  length(labels) == 2L && setequal(labels, c("예", "아니오"))
+  if (length(labels) != 2L) return(FALSE)
+  english <- sub("^no[[:space:]]*[(](not applicable|n/a)[)]$", "no", tolower(trimws(labels)))
+  if (setequal(english, c("yes", "no"))) return(TRUE)
+  labels <- sub("^\uc544\ub2c8\uc624[[:space:]]*[(]\ud574\ub2f9[[:space:]]*\uc5c6\uc74c[)]$", "\uc544\ub2c8\uc624", labels)
+  setequal(labels, c("\uc608", "\uc544\ub2c8\uc624"))
 }
 
 infer_factor <- function(x, rows, codes, missing_codes) {
@@ -188,8 +193,8 @@ codebook_candidates <- function(data, codebooks, mapping) {
         value_label = names(native)[extra]))
     }
     p <- list(input = v, output = v, codes = codes$value_code, labels = codes$value_label, label = label)
-    reason <- if (operation == "labels") "코드북의 변수 설명과 값 라벨 적용" else if (inferred)
-      "문항별 코드 정의와 원자료 응답값을 대조한 범주형 변환" else "코드북의 범주형 처리 지침과 응답명 적용"
+    reason <- if (operation == "labels") "Apply the variable description and value labels from the codebook." else if (inferred)
+      "Convert to a factor based on the item codes and observed responses." else "Use the category names and instructions in the codebook to create a factor."
     candidate <- new_research_rule(operation, p, reason)
     candidate$source <- "codebook"
     candidate$evidence <- paste(unique(paste(rows$source_file, rows$source_loc, sep = " / ")), collapse = "; ")
@@ -205,16 +210,16 @@ codebook_comparison <- function(data, codebooks, mapping, decisions = NULL) {
   missing_rules <- heuristic_missing_rules(r, data)
   rows <- lapply(names(data), function(v) {
     defs <- r[groups[[v]], , drop = FALSE]; issues <- character()
-    if (!nrow(defs)) issues <- "\uc5f0\uacb0\ub41c \ucf54\ub4dc\ubd81 \uc815\uc758\uac00 \uc5c6\uc2b5\ub2c8\ub2e4."
+    if (!nrow(defs)) issues <- "No matching codebook definition."
     conflicts <- codebook_conflicts(defs)
     category_names <- unique(defs[nzchar(defs$value_code) & nzchar(defs$value_label), c("value_code", "value_label"), drop = FALSE])
     if (codebook_requests_factor(defs) && anyDuplicated(category_names$value_label)) {
-      issues <- c(issues, "\uc11c\ub85c \ub2e4\ub978 \ucf54\ub4dc\uc5d0 \uac19\uc740 \ubc94\uc8fc\uba85\uc774 \uc788\uc2b5\ub2c8\ub2e4. \ubc94\uc8fc\ud615 \ubcc0\ud658 \uc804\uc5d0 \ucf54\ub4dc\ubd81\uc758 \uc774\ub984\uc744 \uad6c\ubd84\ud574 \uc8fc\uc138\uc694.")
+      issues <- c(issues, "Different codes share a category name. Give each category a distinct name before converting to a factor.")
     }
-    if (length(conflicts)) issues <- c(issues, paste("\ucf54\ub4dc \uc815\uc758\uac00 \uc11c\ub85c \ub2e4\ub985\ub2c8\ub2e4:", paste(conflicts, collapse = ", ")))
+    if (length(conflicts)) issues <- c(issues, paste("Conflicting definitions for codes", paste(conflicts, collapse = ", ")))
     descriptions <- unique(defs$label[nzchar(defs$label)])
-    if (length(descriptions) > 1L) issues <- c(issues, "\ubcc0\uc218 \uc124\uba85\uc774 \uc11c\ub85c \ub2e4\ub985\ub2c8\ub2e4.")
-    if (raw_label_conflict(data[[v]], category_names)) issues <- c(issues, "코드북과 원자료 값 라벨의 뜻이 서로 다릅니다.")
+    if (length(descriptions) > 1L) issues <- c(issues, "Variable descriptions conflict.")
+    if (raw_label_conflict(data[[v]], category_names)) issues <- c(issues, "Codebook labels conflict with source value labels.")
     reference <- defs[nzchar(defs$context_variable), , drop = FALSE]
     if (nrow(reference)) {
       parent <- unique(reference$context_variable)
@@ -223,7 +228,7 @@ codebook_comparison <- function(data, codebooks, mapping, decisions = NULL) {
         observed_pairs <- paste(a, b, sep = "/")
         allowed_pairs <- paste(reference$context_value, reference$context_code, sep = "/")
         bad <- sum(!is.na(a) & !is.na(b) & !observed_pairs %in% allowed_pairs)
-        if (bad) issues <- c(issues, sprintf("행정구역 코드표에 없는 시도·시군구 조합 %d건.", bad))
+        if (bad) issues <- c(issues, sprintf("Unlisted province and district combinations (%d).", bad))
       }
     }
     codes <- unique(defs$value_code[nzchar(defs$value_code)])
@@ -232,22 +237,24 @@ codebook_comparison <- function(data, codebooks, mapping, decisions = NULL) {
     # A list of missing codes alone is not an exhaustive enumeration of valid codes.
     has_categories <- any(!codes %in% missing_codes)
     unknown <- if (has_categories) unique(observed[valid & !observed %in% codes]) else character()
-    if (length(unknown)) issues <- c(issues, paste0("\ucf54\ub4dc\ubd81 \ubaa9\ub85d\uc5d0 \uc5c6\ub294 \uac12 ", sum(valid & !observed %in% codes), "\uac1c: ", paste(head(unknown, 8L), collapse = ", "), ". \ubc94\uc8fc \ubaa9\ub85d\uc774 \uc644\uc804\ud55c\uc9c0 \ud655\uc778\ud558\uc138\uc694."))
+    if (length(unknown)) issues <- c(issues, sprintf(
+      "Unlisted values occur in %d rows. Examples include %s. Check whether the category list is complete.",
+      sum(valid & !observed %in% codes), paste(head(unknown, 8L), collapse = ", ")))
     lo <- unique(defs$minimum[nzchar(defs$minimum)]); hi <- unique(defs$maximum[nzchar(defs$maximum)])
     outside <- 0L
-    if (length(lo) > 1L || length(hi) > 1L) issues <- c(issues, "\ud5c8\uc6a9 \ubc94\uc704 \uc815\uc758\uac00 \uc11c\ub85c \ub2e4\ub985\ub2c8\ub2e4.")
+    if (length(lo) > 1L || length(hi) > 1L) issues <- c(issues, "The codebook gives conflicting ranges.")
     if (length(lo) == 1L || length(hi) == 1L) {
       lower <- if (length(lo) == 1L) suppressWarnings(as.numeric(lo)) else -Inf
       upper <- if (length(hi) == 1L) suppressWarnings(as.numeric(hi)) else Inf
-      if (is.na(lower) || is.na(upper) || lower > upper) issues <- c(issues, "\ud5c8\uc6a9 \ubc94\uc704\ub97c \uc22b\uc790\ub85c \ud574\uc11d\ud558\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4.") else if (!is.numeric(data[[v]]) && !isTRUE(attr(data[[v]], "codebookr_numeric", exact = TRUE))) issues <- c(issues, "\uc22b\uc790 \ubc94\uc704\uac00 \uc815\uc758\ub418\uc5b4 \uc788\uc73c\ub098 \uc790\ub8cc\ub294 \uc22b\uc790\ud615\uc774 \uc544\ub2d9\ub2c8\ub2e4.") else {
+      if (is.na(lower) || is.na(upper) || lower > upper) issues <- c(issues, "Could not read the bounds as numbers.") else if (!is.numeric(data[[v]]) && !isTRUE(attr(data[[v]], "codebookr_numeric", exact = TRUE))) issues <- c(issues, "The codebook specifies a numeric range for a nonnumeric variable.") else {
         x <- as.numeric(observed); eligible <- !is.na(data[[v]]) & !observed %in% missing_codes
         outside <- sum(eligible & (x < lower | x > upper), na.rm = TRUE)
-        if (outside) issues <- c(issues, paste0("\ud5c8\uc6a9 \ubc94\uc704 \ubc16 \uac12 ", outside, "\uac1c. \uc790\ub3d9\uc73c\ub85c \ubc14\uafb8\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4."))
+        if (outside) issues <- c(issues, paste0("Values outside the allowed range (", outside, "). These values will stay unchanged."))
       }
     }
-    if (any(grepl("\ubd84\uae30|\uc751\ub2f5.?\ub300\uc0c1|\uac74\ub108|skip|universe|\uc5ed\ubb38\ud56d|reverse|\ucc99\ub3c4|scor", defs$note, ignore.case = TRUE))) issues <- c(issues, "\ubd84\uae30, \uc5ed\ubb38\ud56d \ub610\ub294 \uc810\uc218 \uc9c0\uce68\uc774 \uc788\uc2b5\ub2c8\ub2e4. \uc790\ub3d9 \uc810\uac80 \ub300\uc0c1\uc5d0 \ud3ec\ud568\ub418\uc9c0 \uc54a\uc740 \uc870\uac74\uc744 \uc6d0\ubb38\uc5d0\uc11c \ud655\uc778\ud558\uc138\uc694.")
-    state <- if (length(issues)) "\ud655\uc778 \ud544\uc694" else "\uc815\uc758 \uc5f0\uacb0\ub428"
-    decision <- "\ubbf8\uac80\ud1a0"; reason <- ""
+    if (any(grepl("\ubd84\uae30|\uc751\ub2f5.?\ub300\uc0c1|\uac74\ub108|skip|universe|\uc5ed\ubb38\ud56d|reverse|\ucc99\ub3c4|scor", defs$note, ignore.case = TRUE))) issues <- c(issues, "Check the original skip, reverse-coding or scoring instructions for conditions the app cannot verify.")
+    state <- if (length(issues)) "Needs review" else "Matched"
+    decision <- "Not reviewed"; reason <- ""
     if (!is.null(decisions) && v %in% decisions$variable) {
       d <- decisions[match(v, decisions$variable), , drop = FALSE]; decision <- d$decision; reason <- d$reason
     }
@@ -265,7 +272,7 @@ value_frequency <- function(data, variable) {
   if (!variable %in% names(data)) return(data.frame())
   x <- raw_codes(data[[variable]]); x[is.na(x)] <- "(NA)"
   t <- sort(table(x), decreasing = TRUE)
-  data.frame("\uac12" = head(names(t), 25L), "\ube48\ub3c4" = as.integer(head(t, 25L)), check.names = FALSE)
+  data.frame("Value" = head(names(t), 25L), "Frequency" = as.integer(head(t, 25L)), check.names = FALSE)
 }
 
 sample_values <- function(data, columns = names(data), n = 12L) {
@@ -287,7 +294,7 @@ review_context <- function(data, codebooks, mapping, decisions, rules, after_dat
 validate_ai_definitions <- function(definitions, codebooks) {
   if (is.null(definitions) || !nrow(definitions)) return(empty_codebook_records())
   required <- c(names(empty_codebook_records()), "quote")
-  if (!all(required %in% names(definitions))) stop("AI \uc815\uc758\uc758 \ud544\uc218 \uc815\ubcf4\uac00 \uc5c6\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+  if (!all(required %in% names(definitions))) stop("Required fields are missing from the AI definitions.", call. = FALSE)
   out <- normalize_codebook_records(definitions)
   keep <- vapply(seq_len(nrow(out)), function(i) {
     row <- out[i, ]; if (nchar(row$quote) < 8L || nchar(row$quote) > 1000L || !nzchar(row$variable)) return(FALSE)

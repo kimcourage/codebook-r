@@ -29,7 +29,7 @@ make_standalone_script <- function(approved_rules, root = ".", import_options = 
 export_bundle <- function(path, result, approved_rules, metadata,
                           source_name, root = ".", import_options = list(), review = NULL) {
   if (!requireNamespace("zip", quietly = TRUE)) {
-    stop("install.packages('zip')\ub97c \uba3c\uc800 \uc2e4\ud589\ud558\uc138\uc694.", call. = FALSE)
+    stop("Run install.packages('zip') first.", call. = FALSE)
   }
   dir <- tempfile("codebookr-export-")
   dir.create(dir, recursive = TRUE)

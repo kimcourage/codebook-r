@@ -29,11 +29,11 @@ testthat::test_that("PDF sample extracts line provenance", {
 
 testthat::test_that("unrecognized and truncated codebooks explain their limitations", {
   irregular <- parse_tabular_codebook(data.frame(a = c("title", "something")), "irregular.xlsx")
-  testthat::expect_match(irregular$note, "헤더를 찾지", fixed = TRUE)
+  testthat::expect_match(irregular$note, "No variable name header", fixed = TRUE)
   x <- data.frame(a = c("Variable", "q1", "q2", "q3"), b = c("Value", "1", "2", "3"))
   limited <- parse_tabular_codebook(x, "book.csv", max_rows = 3L)
-  testthat::expect_match(limited$note, "처음 3행", fixed = TRUE)
+  testthat::expect_match(limited$note, "first 3 rows", fixed = TRUE)
   testthat::expect_equal(nrow(limited$records), 2L)
   empty <- parse_tabular_codebook(data.frame(), "empty.xlsx")
-  testthat::expect_match(empty$note, "빈 시트", fixed = TRUE)
+  testthat::expect_match(empty$note, "Empty sheet", fixed = TRUE)
 })

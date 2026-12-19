@@ -16,37 +16,37 @@ compact_text <- function(x) {
 
 classify_header <- function(x) {
   x <- tolower(gsub("[[:space:]_.()/-]", "", trimws(x), perl = TRUE))
-  if (grepl("^(항목명|\ubcc0\uc218\uba85|\ubcc0\uc218\ucf54\ub4dc|\ubcc0\uc218id|variable|varname|\ubcc0\uc218\ubc88\ud638|\ubb38\ud56d\ucf54\ub4dc|\uc9c8\ubb38\ucf54\ub4dc)$", x)) return("variable")
-  if (grepl("^(\ubcc0\uc218\uc124\uba85|\ubcc0\uc218\ub77c\ubca8|\ubcc0\uc218\ub808\uc774\ube14|\ubb38\ud56d\uba85|\ubb38\ud56d\ub0b4\uc6a9|\uc9c8\ubb38\ub0b4\uc6a9|\uc9c8\ubb38|\uc124\ubb38\ubb38\ud56d|variablelabel|question|description|questiondescription|label)$", x)) return("label")
-  if (grepl("^(코드|\uac12|\ucf54\ub4dc\uac12|\uc751\ub2f5\ucf54\ub4dc|\uc751\ub2f5\uac12|\uac12\ucf54\ub4dc|value|valuecode|code)$", x)) return("value_code")
-  if (grepl("^(변수값설명|코드의미및단위|\uac12\uc124\uba85|\uac12\ub77c\ubca8|\uac12\ub808\uc774\ube14|\uc751\ub2f5\ub0b4\uc6a9|\uc751\ub2f5\ubc94\uc8fc|\uc751\ub2f5\ub77c\ubca8|\ubcf4\uae30|\ubc94\uc8fc\uba85|\ubc94\uc8fc\uc124\uba85|valuelabel|codelabel|category)$", x)) return("value_label")
-  if (grepl("^(특이사항|\ube44\uace0|\uc8fc\uc11d|\ucc38\uace0|note|notes|\uacb0\uce21\ucc98\ub9ac|\uacb0\uce21\ucf54\ub4dc)$", x)) return("note")
+  if (grepl("^(\ud56d\ubaa9\uba85|\ubcc0\uc218\uba85|\ubcc0\uc218\ucf54\ub4dc|\ubcc0\uc218id|variable|variablename|variableid|varname|itemname|\ubcc0\uc218\ubc88\ud638|\ubb38\ud56d\ucf54\ub4dc|\uc9c8\ubb38\ucf54\ub4dc)$", x)) return("variable")
+  if (grepl("^(\ubcc0\uc218\uc124\uba85|\ubcc0\uc218\ub77c\ubca8|\ubcc0\uc218\ub808\uc774\ube14|\ubb38\ud56d\uba85|\ubb38\ud56d\ub0b4\uc6a9|\uc9c8\ubb38\ub0b4\uc6a9|\uc9c8\ubb38|\uc124\ubb38\ubb38\ud56d|variablelabel|variabledescription|question|description|questiondescription|label)$", x)) return("label")
+  if (grepl("^(\ucf54\ub4dc|\uac12|\ucf54\ub4dc\uac12|\uc751\ub2f5\ucf54\ub4dc|\uc751\ub2f5\uac12|\uac12\ucf54\ub4dc|value|valuecode|responsecode|code)$", x)) return("value_code")
+  if (grepl("^(\ubcc0\uc218\uac12\uc124\uba85|\ucf54\ub4dc\uc758\ubbf8\ubc0f\ub2e8\uc704|\uac12\uc124\uba85|\uac12\ub77c\ubca8|\uac12\ub808\uc774\ube14|\uc751\ub2f5\ub0b4\uc6a9|\uc751\ub2f5\ubc94\uc8fc|\uc751\ub2f5\ub77c\ubca8|\ubcf4\uae30|\ubc94\uc8fc\uba85|\ubc94\uc8fc\uc124\uba85|valuelabel|valuedescription|responselabel|codelabel|category)$", x)) return("value_label")
+  if (grepl("^(\ud2b9\uc774\uc0ac\ud56d|\ube44\uace0|\uc8fc\uc11d|\ucc38\uace0|note|notes|\uacb0\uce21\ucc98\ub9ac|\uacb0\uce21\ucf54\ub4dc)$", x)) return("note")
   if (grepl("^(\ucd5c\uc18c|\ucd5c\uc18c\uac12|\ud558\ud55c|minimum|min|lower)$", x)) return("minimum")
   if (grepl("^(\ucd5c\ub300|\ucd5c\ub300\uac12|\uc0c1\ud55c|maximum|max|upper)$", x)) return("maximum")
   if (grepl("^(\uce21\uc815\uc218\uc900|\uce21\uc815\ucc99\ub3c4|\uc790\ub8cc\ud615|\ubcc0\uc218\uc720\ud615|\ubcc0\uc218\ud0c0\uc785|measurement|measurementlevel|measure|levelofmeasurement|type|variabletype)$", x)) return("measurement")
-  if (x %in% c("항목번호", "연번")) return("item_position")
-  if (x == "타입") return("storage_type")
-  if (x == "단위") return("unit")
+  if (x %in% c("itemnumber", "itemposition", "\ud56d\ubaa9\ubc88\ud638", "\uc5f0\ubc88")) return("item_position")
+  if (x %in% c("storagetype", "\ud0c0\uc785")) return("storage_type")
+  if (x %in% c("unit", "\ub2e8\uc704")) return("unit")
   ""
 }
 
 tabular_headers <- function(row) {
   headers <- vapply(row, classify_header, character(1), USE.NAMES = FALSE)
-  # In this published layout the second column is called "주석", but lists item names.
-  census_layout <- all(c("연번", "주석", "코드", "코드의미 및 단위", "타입") %in% row)
-  if (census_layout && !"variable" %in% headers) headers[row == "주석"] <- "variable"
+  # The Korean census lists item names in its second column, headed "Notes".
+  census_layout <- all(c("\uc5f0\ubc88", "\uc8fc\uc11d", "\ucf54\ub4dc", "\ucf54\ub4dc\uc758\ubbf8 \ubc0f \ub2e8\uc704", "\ud0c0\uc785") %in% row)
+  if (census_layout && !"variable" %in% headers) headers[row == "\uc8fc\uc11d"] <- "variable"
   headers
 }
 
 parse_tabular_codebook <- function(table, source_file, sheet = "", max_rows = 5000L) {
   out <- empty_codebook_records()
   if (is.null(table) || !nrow(table) || !ncol(table)) {
-    return(list(records = out, excerpt = "", detected = FALSE, note = "\ube48 \uc2dc\ud2b8\uc785\ub2c8\ub2e4."))
+    return(list(records = out, excerpt = "", detected = FALSE, note = "Empty sheet."))
   }
   raw <- as.data.frame(table, stringsAsFactors = FALSE)
   limits <- character()
-  if (nrow(raw) > max_rows) limits <- c(limits, sprintf("\ucc98\uc74c %d\ud589\ub9cc \uac80\uc0ac\ud588\uc2b5\ub2c8\ub2e4.", max_rows))
-  if (ncol(raw) > 35L) limits <- c(limits, "\ucc98\uc74c 35\uc5f4\ub9cc \uac80\uc0ac\ud588\uc2b5\ub2c8\ub2e4.")
+  if (nrow(raw) > max_rows) limits <- c(limits, sprintf("Only the first %d rows were checked.", max_rows))
+  if (ncol(raw) > 35L) limits <- c(limits, "Only the first 35 columns were checked.")
   note <- paste(limits, collapse = " ")
   raw[] <- lapply(raw, compact_text)
   raw <- head(raw, max_rows)
@@ -56,15 +56,15 @@ parse_tabular_codebook <- function(table, source_file, sheet = "", max_rows = 50
   excerpt <- paste(head(paste0("[", source_lines$source_loc[nzchar(lines)], "] ", lines[nzchar(lines)]), 100), collapse = "\n")
 
   # District codes repeat between provinces; retain both parts of each published key.
-  if (identical(unname(unlist(raw[1L, ], use.names = FALSE)), c("시도코드", "시도명", "시군구코드", "시군구명")) &&
+  if (identical(unname(unlist(raw[1L, ], use.names = FALSE)), c("\uc2dc\ub3c4\ucf54\ub4dc", "\uc2dc\ub3c4\uba85", "\uc2dc\uad70\uad6c\ucf54\ub4dc", "\uc2dc\uad70\uad6c\uba85")) &&
       nrow(raw) > 1L && any(nzchar(raw[[1]][-1L]) & nzchar(raw[[3]][-1L]))) {
     ids <- which(seq_len(nrow(raw)) > 1L & nzchar(raw[[1]]) & nzchar(raw[[3]]))
-    reference <- data.frame(variable = rep("행정구역시군구코드", length(ids)), label = "", value_code = "",
+    reference <- data.frame(variable = rep("\ud589\uc815\uad6c\uc5ed\uc2dc\uad70\uad6c\ucf54\ub4dc", length(ids)), label = "", value_code = "",
       value_label = "", note = paste(raw[[2]][ids], raw[[4]][ids]), source_file = source_file,
       source_loc = source_lines$source_loc[ids], quote = source_lines$text[ids],
-      context_variable = "행정구역시도코드", context_value = raw[[1]][ids], context_code = raw[[3]][ids])
+      context_variable = "\ud589\uc815\uad6c\uc5ed\uc2dc\ub3c4\ucf54\ub4dc", context_value = raw[[1]][ids], context_code = raw[[3]][ids])
     return(list(records = reference, excerpt = excerpt, source_lines = source_lines, detected = TRUE,
-      note = "시도와 시군구를 함께 사용하는 행정구역 코드표"))
+      note = "Administrative codes combine province and district codes."))
   }
 
   # Locate header row by semantic coverage, not assumed first row.
@@ -76,7 +76,7 @@ parse_tabular_codebook <- function(table, source_file, sheet = "", max_rows = 50
   if (!length(scores) || max(scores) < 3L ||
       !("variable" %in% headers[[which.max(scores)]])) {
     return(list(records = out, excerpt = excerpt, source_lines = source_lines, detected = FALSE,
-      note = paste("\uccab 25\ud589\uc5d0\uc11c \ubcc0\uc218\uba85 \ud5e4\ub354\ub97c \ucc3e\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4. \ubc1c\ucdcc\ubb38\uc744 \ud655\uc778\ud558\uac70\ub098 \uc218\ub3d9 \uaddc\uce59\uc744 \ucd94\uac00\ud574 \uc8fc\uc138\uc694.", note)))
+      note = paste("No variable name header found in the first 25 rows. Check the excerpt or add a step manually.", note)))
   }
   header_row <- candidates[which.max(scores)]
   h <- headers[[which.max(scores)]]
@@ -89,7 +89,7 @@ parse_tabular_codebook <- function(table, source_file, sheet = "", max_rows = 50
   }
   if (header_row >= nrow(raw)) {
     return(list(records = out, excerpt = excerpt, source_lines = source_lines, detected = TRUE,
-      note = paste("헤더 뒤에 변수 기록이 없습니다.", note)))
+      note = paste("No variable records follow the header.", note)))
   }
   ids <- seq.int(header_row + 1L, nrow(raw))
   column <- function(name) {
@@ -117,11 +117,11 @@ parse_tabular_codebook <- function(table, source_file, sheet = "", max_rows = 50
 
 parse_pdf_codebook <- function(path, source_file, max_pages = 80L) {
   pages <- pdftools::pdf_text(path)
-  if (!length(pages)) stop("PDF\uc5d0\uc11c \ud14d\uc2a4\ud2b8\ub97c \ucc3e\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4.", call. = FALSE)
-  note <- if (length(pages) > max_pages) sprintf("\ucc98\uc74c %d\ud398\uc774\uc9c0\ub9cc \uac80\uc0ac\ud588\uc2b5\ub2c8\ub2e4.", max_pages) else ""
+  if (!length(pages)) stop("No text found in the PDF.", call. = FALSE)
+  note <- if (length(pages) > max_pages) sprintf("Only the first %d pages were checked.", max_pages) else ""
   pages <- head(pages, max_pages)
   if (sum(nchar(pages)) < 30L) {
-    stop("PDF\uc758 \ud14d\uc2a4\ud2b8\ub97c \ucd94\ucd9c\ud560 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4. \uc2a4\uce94 PDF\ub294 \ud604\uc7ac OCR\uc744 \uc9c0\uc6d0\ud558\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.", call. = FALSE)
+    stop("Could not extract text from this PDF. CodebookR does not support OCR for scanned pages.", call. = FALSE)
   }
   all_lines <- character(); source_lines <- list()
   out <- empty_codebook_records()
@@ -147,7 +147,7 @@ parse_pdf_codebook <- function(path, source_file, max_pages = 80L) {
   list(records = out, source_lines = if (length(source_lines)) do.call(rbind, source_lines) else data.frame(),
        excerpt = paste(head(all_lines, 180L), collapse = "\n"),
        detected = nrow(out) > 0L,
-       note = paste(if (!nrow(out)) "\ud45c \uad6c\uc870\ub97c \uc778\uc2dd\ud558\uc9c0 \ubabb\ud588\uc2b5\ub2c8\ub2e4. \ubc1c\ucdcc\ubb38\uc744 \ud655\uc778\ud55c \ub4a4 \uc218\ub3d9 \uaddc\uce59\uc774\ub098 AI \uc81c\uc548\uc744 \uc774\uc6a9\ud574 \uc8fc\uc138\uc694." else "", note))
+       note = paste(if (!nrow(out)) "Could not detect a table. Check the excerpt, then add steps manually or request AI suggestions." else "", note))
 }
 
 read_codebooks <- function(file_info) {
@@ -157,7 +157,7 @@ read_codebooks <- function(file_info) {
   }
   records <- list(); excerpts <- character(); summary <- list(); source_lines <- list()
   if (anyDuplicated(basename(file_info$name))) {
-    stop("\ucf54\ub4dc\ubd81 \ud30c\uc77c\uba85\uc774 \uc911\ubcf5\ub429\ub2c8\ub2e4. \uadfc\uac70\ub97c \uad6c\ubcc4\ud560 \uc218 \uc788\ub3c4\ub85d \ud30c\uc77c\uba85\uc744 \ubc14\uafd4 \uc8fc\uc138\uc694.", call. = FALSE)
+    stop("Codebook filenames must be unique. Rename duplicate files so each source can be identified.", call. = FALSE)
   }
   for (i in seq_len(nrow(file_info))) {
     file_name <- basename(file_info$name[[i]])
@@ -178,7 +178,7 @@ read_codebooks <- function(file_info) {
         summary[[length(summary) + 1L]] <- data.frame(
           file = file_name, section = sheet, recognized = parsed$detected,
           variables = length(unique(parsed$records$variable)),
-          note = paste(parsed$note, if (length(all_sheets) > 20L) "\ucc98\uc74c 20\uac1c \uc2dc\ud2b8\ub9cc \uac80\uc0ac\ud588\uc2b5\ub2c8\ub2e4." else ""),
+          note = paste(parsed$note, if (length(all_sheets) > 20L) "Only the first 20 sheets were checked." else ""),
           stringsAsFactors = FALSE
         )
       }
@@ -208,7 +208,7 @@ read_codebooks <- function(file_info) {
         note = if (is.null(parsed$note)) "" else parsed$note, stringsAsFactors = FALSE
       )
     } else {
-      stop(sprintf("\uc9c0\uc6d0\ud558\uc9c0 \uc54a\ub294 \ucf54\ub4dc\ubd81 \ud615\uc2dd: %s", file_name), call. = FALSE)
+      stop(sprintf("Unsupported codebook format (%s).", file_name), call. = FALSE)
     }
   }
   nonempty <- Filter(function(x) nrow(x) > 0L, records)
