@@ -1,12 +1,12 @@
 # CodebookR
 
-Prepare survey data for analysis in R using your codebook. CodebookR compares the recorded values with variable descriptions, response codes and missing value definitions. You can inspect each suggestion, preview its effect and choose which steps to run.
+CodebookR checks survey data against a codebook. Pick a variable to see its description, how often each response occurs and which codes the survey uses for missing values.
 
-The app runs locally in your browser. Your source file stays unchanged. Along with the cleaned data, you get an R script that reproduces your steps and a log of what changed.
+Preview the changes in your browser and choose which steps to apply. R processes the data on your computer and leaves the original file unchanged. You can download the cleaned data, a log of what changed and an R script to repeat the same steps.
 
 ## Install and run
 
-Use R 4.2 or later. Run these commands in the R or RStudio console to install the package from GitHub, including its required dependencies.
+You'll need R 4.2 or later. In the R or RStudio console, run these commands to install CodebookR and its dependencies, then open the app in your browser.
 
 ```r
 install.packages("remotes")  # Once
@@ -14,15 +14,15 @@ remotes::install_github("kimcourage/codebook-r")
 codebookr::run_app()
 ```
 
-To update, repeat the `install_github()` command.
+To get the latest version from GitHub, repeat the `install_github()` command.
 
 ## Try the sample survey
 
-1. On **Connect files**, choose **Try the sample data and codebook**. Check the variable matches and select **Continue to review**.
-2. On **Review and apply**, inspect `gender`. The sample codebook defines 1 as Male, 2 as Female and 9 as No response. Select the step that sets 9 to missing, then select the factor conversion. Check the preview and click **Apply selected steps**.
-3. On **Results**, check that the two nonresponses are missing and the remaining values have the expected labels. Choose **Download results (ZIP)**. To keep working with the initial results, choose **Additional steps**.
+1. Under *Connect files*, click **Try the sample data and codebook**. Check the variable matches, then click *Continue to review*.
+2. Under *Review and apply*, choose `gender`. The survey codes are 1 for Male, 2 for Female and 9 for No response. Select the step that sets 9 to missing, then the one that converts `gender` to a factor. Check the preview and click **Apply selected steps**.
+3. In *Results*, rows 3 and 6 should show `NA` for `gender`. The other rows should show Male or Female. Click **Download results (ZIP)** to save the files or *Additional steps* to keep working.
 
-To save your work, expand **Save or reopen a project** and choose **Save project**. To resume, connect the same files with the same CSV options, then open the saved JSON file. File names and contents must match. Review your steps and select them again before applying them.
+To save your work, expand *Save or reopen a project* and click *Save project*. When you return, connect the same files with the same CSV options, then open the saved JSON file. Both the filenames and the contents must match. Review and select your steps again before applying them.
 
 ## Use your own files
 
@@ -31,11 +31,13 @@ To save your work, expand **Save or reopen a project** and choose **Save project
 | Source data | CSV, SPSS (`.sav`), Stata (`.dta`) or RDS containing a data frame |
 | One or more codebooks | Excel (`.xlsx`, `.xls`), CSV or PDF with selectable text |
 
-The upload limit is 150 MiB per request. Scanned PDFs require OCR before import. Inspect the import summary and excerpts to check for skipped sections or unrecognized tables.
+The upload limit is 150 MiB per request. If you can't select text in a scanned PDF, run optical character recognition (OCR) before importing it. Open *Codebook import and excerpts* to check for skipped sections or tables the app couldn't read.
 
-For a tabular codebook, use a header row with names such as `Variable`, `Description`, `Value`, `Value label` and `Notes`. You can also supply `Minimum`, `Maximum` and `Measurement`. Use a separate row for each response code. You can leave the variable name blank on continuation rows.
+For Excel or CSV codebooks, use column names such as `Variable`, `Description`, `Value`, `Value label` and `Notes`. The columns `Minimum`, `Maximum` and `Measurement` are optional. Give each response code its own row. If several rows describe the same variable, you only need to enter its name on the first row.
 
-The interface is in English. Variable names, labels and quoted evidence retain their source language. CodebookR also recognizes Korean survey headers and supports UTF-8, CP949 and EUC-KR CSV files. Use **CSV import options** to specify additional columns to read as text. Codes with leading zeros and integers with 16 or more digits are read as text automatically.
+The interface is in English. CodebookR recognizes Korean survey headers and keeps variable names, labels and excerpts in their original language.
+
+For CSV files, CodebookR supports UTF-8, CP949 and EUC-KR. It reads codes with leading zeros and integers with 16 or more digits as text. Use *CSV import options* to read other columns as text.
 
 ## Review and prepare variables
 
@@ -51,11 +53,11 @@ The interface is in English. Variable names, labels and quoted evidence retain t
 | Group numeric values | In **Additional steps**, define intervals, choose which endpoints to include and create a new factor. |
 | Preview and review | Check values, labels, missing counts, types and dimensions in step order. Record decisions and reasons for individual variables. |
 
-Applying steps does not resolve every finding. Check the source documents for skip patterns, scoring instructions and any deferred decisions before analysis.
+Before analysis, revisit any decisions you deferred. Check the original codebook for instructions about who should answer each question and how to score the responses. CodebookR can't check every skip pattern or scoring rule.
 
 ## Download and reproduce results
 
-The ZIP archive includes the following files.
+Use `cleaned_data.rds` for analysis. To see how many rows each step affected, open `audit.csv`.
 
 | File | Contents |
 | --- | --- |
@@ -67,7 +69,7 @@ The ZIP archive includes the following files.
 | `codebook_review.csv`, `codebook_after_review.csv` | Original findings and decisions, followed by checks on the initial results before additional steps. |
 | `session_info.txt`, `README.txt` | R and package versions and instructions for rerunning the analysis. |
 
-To reproduce a result, extract the ZIP, open a terminal in that folder and run the script with your original data file.
+To repeat the same steps, extract the ZIP and open a terminal in the extracted folder. Replace `path/to/original_data.csv` below with the path to your original data file.
 
 ```sh
 Rscript preprocessing.R path/to/original_data.csv reproduced.rds
@@ -75,15 +77,17 @@ Rscript preprocessing.R path/to/original_data.csv reproduced.rds
 
 ## Optional AI assistance
 
-You can complete the entire workflow without AI. To request help extracting definitions and suggesting steps, install the optional package.
+CodebookR works without AI. If you want an AI provider to extract definitions from your codebook and suggest steps, install `ellmer`.
 
 ```r
 install.packages("ellmer")
 ```
 
-Open **Read codebook with AI** on the review tab. Select OpenAI, Anthropic or Google Gemini and enter your API key. Expand **Review what will be sent** and check the request before giving consent. Provider fees may apply.
+On the *Review and apply* tab, open *Read codebook with AI*. Choose OpenAI, Anthropic or Google Gemini and enter your API key. Your provider may charge for the request.
 
-The request includes variable names, data types, descriptions, codebook entries and excerpts. Respondent rows stay on your computer. CodebookR does not save API keys to project files or exports. Check suggestions against the original text before applying them. CodebookR never executes AI-generated code.
+Before you consent, expand **Review what will be sent**. The request includes variable names, data types, descriptions, codebook entries and excerpts. Respondent rows stay on your computer. CodebookR leaves your API key out of project files and exports.
+
+Compare each suggestion with the original codebook before you apply it. CodebookR never runs AI-generated code.
 
 ## License
 

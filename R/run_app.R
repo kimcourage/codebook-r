@@ -9,11 +9,20 @@ create_app <- function() {
                  })
 }
 
-#' Launch the CodebookR application
-#' @param launch.browser Whether to open the application in a browser.
-#' @param host Interface on which to listen. Defaults to the local computer.
-#' @param port Port to use, or NULL for Shiny's default selection.
-#' @return The value returned by shiny::runApp(), invisibly.
+#' Launch CodebookR
+#'
+#' Start CodebookR on your computer. In the Shiny app, compare survey responses
+#' with your codebook and preview changes before you decide which steps to apply.
+#'
+#' You only need the \pkg{ellmer} package and an API key if you want an AI
+#' provider to read the codebook and suggest steps.
+#'
+#' @param launch.browser Set to \code{FALSE} to start the app without opening a browser.
+#' @param host IP address for the app. The default restricts access to this computer.
+#' @param port Port number. Leave this as \code{NULL} to let Shiny choose a port.
+#' @return The value returned by \code{shiny::runApp()}, invisibly.
+#' @examples
+#' if (interactive()) run_app()
 #' @export
 run_app <- function(launch.browser = TRUE, host = "127.0.0.1", port = NULL) {
   shiny::runApp(create_app(), launch.browser = launch.browser, host = host, port = port)
